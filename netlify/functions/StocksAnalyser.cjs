@@ -57,13 +57,13 @@ function stripHtmlToCompactText(raw, maxLen = 220) {
 }
 
 /**
- * Snapshot Yahoo Finance en direct (cours, variation, capitalisation, news récentes) en < 800 ms
+ * Snapshot Yahoo Finance en direct (cours, variation, capitalisation, news récentes) en < 550 ms
  */
 async function fetchLiveMarketSnapshot(query) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 850);
+  const timer = setTimeout(() => controller.abort(), 550);
   try {
-    const searchUrl = `https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(query)}&quotesCount=3&newsCount=4`;
+    const searchUrl = `https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(query)}&quotesCount=3&newsCount=3`;
     const res = await fetch(searchUrl, {
       headers: { "User-Agent": "Mozilla/5.0" },
       signal: controller.signal
@@ -71,38 +71,31 @@ async function fetchLiveMarketSnapshot(query) {
     clearTimeout(timer);
     if (!res.ok) return "";
     const json = await res.json();
+    const topQuote = (json.quotes || [])[0];
     const quotes = (json.quotes || []).slice(0, 2).map((q) => `${q.shortname || q.longname || q.symbol} (${q.symbol}, ${q.exchDisp || ""})`).join(" ; ");
-    const news = (json.news || []).slice(0, 4).map((n) => `- ${n.title} (${n.publisher || ""})`).join("\n");
-    return [quotes ? `Instruments détectés : ${quotes}` : "", news ? `Dépêches récentes :\n${news}` : ""].filter(Boolean).join("\n");
-  } catch {
-    clearTimeout(timer);
-    return "";
-  }
-}
+    const news = (json.news || []).slice(0, 3).map((n) => `- ${n.title}`).join("\n");
 
-/**
- * Flux d'actualités ciblées (Google News RSS + Yahoo Search) pour Radar Rumeurs / Gérants / VS (< 850 ms)
- */
-async function fetchTargetedWebDigest(query) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 850);
-  try {
-    const rssUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(query + " bourse")}&hl=fr&gl=FR&ceid=FR:fr`;
-    const res = await fetch(rssUrl, {
-      headers: { "User-Agent": "Mozilla/5.0" },
-      signal: controller.signal
-    });
-    clearTimeout(timer);
-    if (!res.ok) return "";
-    const xml = await res.text();
-    const titles = [];
-    const regex = /<item>[\s\S]*?<title><!\[CDATA\[(.*?)\]\]><\/title>|<item>[\s\S]*?<title>(.*?)<\/title>/gi;
-    let match;
-    while ((match = regex.exec(xml)) !== null && titles.length < 6) {
-      const t = (match[1] || match[2] || "").trim();
-      if (t) titles.push(`- ${t}`);
+    let liveQuoteLine = "";
+    if (topQuote?.symbol) {
+      try {
+        const c2 = new AbortController();
+        const t2 = setTimeout(() => c2.abort(), 400);
+        const chartRes = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(topQuote.symbol)}?interval=1d&range=5d`, {
+          headers: { "User-Agent": "Mozilla/5.0" },
+          signal: c2.signal
+        });
+        clearTimeout(t2);
+        if (chartRes.ok) {
+          const chartJson = await chartRes.json();
+          const meta = chartJson?.chart?.result?.[0]?.meta;
+          if (meta?.regularMarketPrice) {
+            liveQuoteLine = `Cours live ${topQuote.symbol} : ${meta.regularMarketPrice} ${meta.currency || "EUR"} (Clôture préc: ${meta.chartPreviousClose || "--"})`;
+          }
+        }
+      } catch {}
     }
-    return titles.join("\n");
+
+    return [quotes ? `Instruments : ${quotes}` : "", liveQuoteLine, news ? `Actus :\n${news}` : ""].filter(Boolean).join("\n");
   } catch {
     clearTimeout(timer);
     return "";
@@ -110,11 +103,11 @@ async function fetchTargetedWebDigest(query) {
 }
 
 /**
- * Interroge une source certifiée avec un timeout court (350 ms) pour préserver le budget temps Netlify
+ * Interroge une source certifiée avec un timeout court (280 ms) pour préserver le budget temps Netlify
  */
 async function fetchSingleCertifiedSource(source, query) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 350);
+  const timer = setTimeout(() => controller.abort(), 280);
   try {
     const res = await fetch(source.buildUrl(query), {
       headers: {
@@ -127,7 +120,7 @@ async function fetchSingleCertifiedSource(source, query) {
     clearTimeout(timer);
     if (!res.ok) return null;
     const raw = await res.text();
-    const snippet = stripHtmlToCompactText(raw, 200);
+    const snippet = stripHtmlToCompactText(raw, 140);
     if (!snippet || snippet.length < 30 || /cloudflare|attention required|enable javascript/i.test(snippet)) {
       return null;
     }
@@ -148,7 +141,7 @@ async function buildInjectedXmlCorpus(query) {
   const activeNodes = settled
     .filter((r) => r.status === "fulfilled" && Boolean(r.value))
     .map((r) => r.value)
-    .slice(0, 8);
+    .slice(0, 5);
 
   return `<corpus subject="${escapeXmlAttr(query)}" total_sources="29" active_sources="${activeNodes.length}">\n${activeNodes.join("\n")}\n</corpus>`;
 }
@@ -194,7 +187,7 @@ function parseAndCleanModelJson(rawText) {
 /**
  * Appel principal vers l'API gemini-4-hydrogen avec gestion stricte de la deadline Netlify
  */
-async function callGeminiWithFallback(apiKey, primaryModel, payload, deadlineMs = Date.now() + 8400) {
+async function callGeminiWithFallback(apiKey, primaryModel, payload, deadlineMs = Date.now() + 9200) {
   const targetModel = primaryModel || "gemini-4-hydrogen";
   const useSearchTool = Boolean(payload?.tools?.length);
   const remainingForModel = deadlineMs - Date.now();
@@ -204,7 +197,7 @@ async function callGeminiWithFallback(apiKey, primaryModel, payload, deadlineMs 
 
   const baseGenConfig = {
     temperature: 0,
-    maxOutputTokens: 2400,
+    maxOutputTokens: 1350,
     thinkingConfig: { thinkingBudget: 0 },
     ...(payload?.generationConfig || {})
   };
@@ -266,7 +259,7 @@ async function callGeminiWithFallback(apiKey, primaryModel, payload, deadlineMs 
  * Handler Netlify Serverless (POST /.netlify/functions/StocksAnalyser)
  */
 exports.handler = async function (event) {
-  const netlifyDeadlineMs = Date.now() + 8600;
+  const netlifyDeadlineMs = Date.now() + 9300;
   const headers = {
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Headers": "Content-Type",
@@ -289,7 +282,7 @@ exports.handler = async function (event) {
     const subjectQuery = String(body.subjectQuery || "").trim();
 
     // Mode 1 : Audit fondamental & technique d'un titre Euronext (29 sources + Yahoo Live)
-    if ((mode === "stock_analysis" || mode === "stock_analysis_part1" || mode === "stock_analysis_part2") && subjectQuery) {
+    if ((mode === "stock_analysis" || mode === "stock_analysis_part1" || mode === "stock_analysis_part2" || mode === "stock_analysis_part3") && subjectQuery) {
       const [xmlCorpus, liveSnapshot] = await Promise.all([
         body.skipCorpusFetch
           ? Promise.resolve(`<corpus subject="${escapeXmlAttr(subjectQuery)}" total_sources="29">Synthèse complémentaire.</corpus>`)
@@ -305,7 +298,7 @@ exports.handler = async function (event) {
         {
           systemInstruction: body.systemInstruction || undefined,
           contents: [{ parts: [{ text: extractionPrompt }] }],
-          generationConfig: { temperature: 0, responseMimeType: "application/json" }
+          generationConfig: { temperature: 0, maxOutputTokens: 1300, responseMimeType: "application/json" }
         },
         netlifyDeadlineMs
       );
