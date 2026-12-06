@@ -310,7 +310,7 @@ exports.handler = async function (event) {
     // Mode 2 : Appels ciblés (Scan Gérants, Radar Rumeurs, Comparateur VS, Deep Dive)
     let enrichedContents = body.contents || [];
     if (Array.isArray(enrichedContents) && enrichedContents[0]?.parts?.[0]?.text) {
-      const liveDigest = await fetchTargetedWebDigest(subjectQuery || "Euronext Paris Small Mid Caps AMF");
+      const liveDigest = await fetchLiveMarketSnapshot(subjectQuery || "Euronext Paris CAC 40");
       if (liveDigest) {
         enrichedContents = [
           {
