@@ -1677,58 +1677,48 @@
 
         // --- SINGLE STOCK AUDIT (29 SOURCES + GEMINI-4-HYDROGEN) ---
         async function handleSingleSearch(event) {
-            if (event) event.preventDefault();
-            const query = document.getElementById("searchInput").value.trim();
-            if (!query) return;
+            const systemPrompt = `Tu es un comité d'investissement institutionnel (CFA, CMT, M&A) spécialisé sur Euronext Paris.
+Extrais les données avec précision depuis le flux temps réel et le corpus XML (29 sources).
+RÈGLE DE VITESSE : Sois ultra-concis (8 à 15 mots max par champ texte) afin de répondre en moins de 3 secondes.`;
 
-            activateMode("single");
-            document.getElementById("welcomeContainer").classList.add("hidden");
-            document.getElementById("resultsContainer").classList.add("hidden");
-            document.getElementById("quickNavContainer").classList.add("hidden");
-            document.getElementById("loadingContainer").classList.remove("hidden");
-            document.getElementById("loadingStatusText").innerText = `Collecte parallèle sur les 29 sources certifiées pour "${query}"...`;
-            document.getElementById("loadingProgressBar").style.width = "40%";
-
-            const systemPrompt = `Tu es un comité d'investissement institutionnel (CFA, CMT, M&A Corporate Finance) spécialisé sur Euronext Paris et les marchés européens.
-Tu reçois un corpus XML de 29 sources financières certifiées (<source id="1"> à <source id="29">).
-Extrais les données avec une précision chirurgicale, sans hallucination, en croisant les bilans, cours du jour, FCF en M€, dette nette en M€ (négative si trésorerie nette), nombre d'actions en millions, ratios de valorisation, consensus et niveaux techniques Ichimoku.`;
-
-            const userPromptPart1 = `Produis la PARTIE 1 (Identité, Triple Audit, KPIs, Dette, Santé & Multiples) au format JSON strict pour : "${query}".
-Ne laisse AUCUNE chaîne vide. Respecte exactement cette structure JSON :
+            const userPromptPart1 = `JSON strict PARTIE 1 (Identité, Triple Audit, Bayésien) pour "${query}" :
 {
-  "companyInfo": { "name": "Nom complet", "ticker": "TICKER", "isin": "Code ISIN", "market": "Euronext Paris", "index": "CAC 40 / SBF 120 / Mid & Small", "icbSector": "Secteur", "headquarters": "Ville, Pays", "summary": "Présentation activité en 2 phrases", "competitivePositioning": "Avantage concurrentiel" },
-  "cfaPersona": { "roe": "ex: 18.5%", "debtEbitda": "ex: 0.8x", "moatRating": "Large / Étroit", "fcfQuality": "Conversion FCF élevée", "factsVsForecasts": "Analyse bilan et rentabilité" },
-  "cmtPersona": { "rrRatio": "1:2.4", "invalidationCondition": "Clôture sous support", "levelsText": "Supports et résistances clés", "scenarioText": "Scénario technique court/moyen terme" },
-  "mnaPersona": { "bearPrice": "ex: 520 €", "basePrice": "ex: 640 €", "bullPrice": "ex: 750 €", "waccFormula": "WACC 8.5% | g 2.0%", "assumptionsText": "Hypothèses DCF et multiples pairs" },
-  "bayesianPerspective": { "probBullish": "62%", "expectedRange": "Fourchette T+1", "peadVal": "+1.8%", "peadText": "Dynamique post-publication", "peadBar": "65%", "macroVal": "Modérée", "macroText": "Impact taux BCE/OAT", "macroBar": "55%", "gammaVal": "Positive", "gammaText": "Asymétrie hausse/baisse", "gammaBar": "60%", "summary": "Synthèse probabiliste T+1" },
-  "financialKPIs": { "period": "Exercice / LTM", "revenue": "ex: 84,7 Md€", "ebitda": "ex: 22,8 Md€", "netIncome": "ex: 12,6 Md€", "fcf": "ex: 10,5 Md€", "operatingMargin": "ex: 23.1%", "eps": "ex: 25,10 €", "marketCap": "ex: 310 Md€", "netDebt": "ex: 9,2 Md€", "fcfMillionsNumeric": 10500, "netDebtMillionsNumeric": 9200, "sharesMillionsNumeric": 500, "currentPriceNumeric": 620 },
-  "debtStructure": { "grossDebt": "ex: 18,0 Md€", "cash": "ex: 8,8 Md€", "costOfDebt": "ex: 3.1%", "creditRating": "A+ / Solidité", "fixedRatePct": 75, "variableRatePct": 25, "maturitySTPct": 15, "maturityMTPct": 45, "maturityLTPct": 40 },
-  "healthScores": { "piotroskiScore": 7, "piotroskiAnalysis": "Diagnostic F-Score", "altmanZScore": "3.4", "altmanAnalysis": "Diagnostic solvabilité", "pegRatio": "1.4", "pegBadge": "GARP", "pegAnalysis": "Croissance vs PER", "dividendYield": "2.1%", "dividendSafety": "Sécurisé", "dividendAnalysis": "Politique dividende", "debtEbitda": "0.8x", "interestCoverage": "14.2x" },
+  "companyInfo": { "name": "Nom complet", "ticker": "TICKER", "isin": "Code ISIN", "market": "Euronext Paris", "index": "CAC 40 / SBF 120 / Mid & Small", "icbSector": "Secteur", "headquarters": "Ville, Pays", "summary": "Activité en 1 phrase", "competitivePositioning": "Avantage clé en 1 phrase" },
+  "cfaPersona": { "roe": "18.5%", "debtEbitda": "0.8x", "moatRating": "Large / Étroit", "fcfQuality": "Conversion FCF", "factsVsForecasts": "Bilan et rentabilité (1 phrase)" },
+  "cmtPersona": { "rrRatio": "1:2.4", "invalidationCondition": "Clôture sous support", "levelsText": "Supports et résistances clés", "scenarioText": "Scénario technique (1 phrase)" },
+  "mnaPersona": { "bearPrice": "€", "basePrice": "€", "bullPrice": "€", "waccFormula": "WACC 8.5% | g 2.0%", "assumptionsText": "Hypothèses DCF (1 phrase)" },
+  "bayesianPerspective": { "probBullish": "62%", "expectedRange": "Fourchette T+1", "peadVal": "+1.8%", "peadText": "Post-publication", "peadBar": "65%", "macroVal": "Modérée", "macroText": "Impact taux", "macroBar": "55%", "gammaVal": "Positive", "gammaText": "Asymétrie", "gammaBar": "60%", "summary": "Synthèse T+1 (1 phrase)" }
+}`;
+
+            const userPromptPart2 = `JSON strict PARTIE 2 (KPIs, Dette, Santé & Multiples) pour "${query}" :
+{
+  "financialKPIs": { "period": "LTM / Exercice", "revenue": "CA", "ebitda": "EBITDA", "netIncome": "RN", "fcf": "FCF", "operatingMargin": "Marge %", "eps": "BNPA €", "marketCap": "Cap.", "netDebt": "Dette Nette", "fcfMillionsNumeric": 0, "netDebtMillionsNumeric": 0, "sharesMillionsNumeric": 0, "currentPriceNumeric": 0 },
+  "debtStructure": { "grossDebt": "Dette brute", "cash": "Cash", "costOfDebt": "3.1%", "creditRating": "Rating", "fixedRatePct": 75, "variableRatePct": 25, "maturitySTPct": 15, "maturityMTPct": 45, "maturityLTPct": 40 },
+  "healthScores": { "piotroskiScore": 7, "piotroskiAnalysis": "F-Score (court)", "altmanZScore": "3.4", "altmanAnalysis": "Solvabilité (court)", "pegRatio": "1.4", "pegBadge": "GARP", "pegAnalysis": "Croissance/PER", "dividendYield": "2.1%", "dividendSafety": "Sécurisé", "dividendAnalysis": "Dividende", "debtEbitda": "0.8x", "interestCoverage": "14x" },
   "valuationMultiples": { "peRatio": "22.5x", "evEbitda": "13.8x", "pFCF": "24.0x", "roicWacc": "+6.5%" }
 }`;
 
-            const userPromptPart2 = `Produis la PARTIE 2 (Croissance, Gouvernance, Guidance, Consensus, Risques, Shorts, Filtres, Diagnostic, Plan Trading, Ichimoku & QVM) au format JSON strict pour : "${query}".
-Ne laisse AUCUNE chaîne vide. Respecte exactement cette structure JSON :
+            const userPromptPart3 = `JSON strict PARTIE 3 (Croissance, Gouvernance, Risques, Diagnostic, Plan Trading & QVM) pour "${query}" :
 {
-  "growthAnalysis": { "cagrHist": "+8.5%", "cagrEpsEst": "+9.2%", "revisionTrend": "Stable / Haussière", "lastSurprise": "+2.4%", "historicalGrowthSummary": "Trajectoire historique", "growthOutlook": "Perspectives 12-24 mois", "growthDrivers": ["Moteur 1", "Moteur 2"], "marketRumors": [{ "source": "Presse financière", "credibility": "Vérifié", "text": "Catalyseur ou actualité récente" }] },
-  "governanceAndCapital": { "majorShareholders": [{ "name": "Actionnaire principal", "percentage": "48%" }], "governanceNotes": "Structure gouvernance et flottant" },
-  "perspectives": { "guidanceSummary": "Objectifs direction", "strategicPillars": ["Pilier 1", "Pilier 2"] },
-  "analystConsensusAndNews": { "consensusRecommendation": "Achat / Surperformance", "targetPriceAvg": "Objectif moyen €", "consensusSummary": "Synthèse des bureaux d'études" },
-  "documentedRisks": [{ "category": "Macro / Cycle", "description": "Risque principal documenté" }],
-  "shortInterest": { "shortCapitalPct": "0.6%", "shortSqueezePotential": "Faible", "shortAnalysis": "Positions courtes déclarées AMF" },
-  "portfolioEntryIndicators": { "grahamStatus": "Validé / Sélectif", "grahamDesc": "Critère valeur intrinsèque", "kellyValue": "4.5%", "kellyDesc": "Taille optimale fractionnée", "kijunStatus": "Au-dessus / Test", "kijunDesc": "Position par rapport à la Kijun" },
-  "leonceDiagnostic": { "overallScore": 76, "stAnalysis": "Lecture technique et catalyseurs court terme", "mtAnalysis": "Thèse fondamentale moyen terme" },
-  "tradingPlan": { "entryZone": "615", "stopLoss": "565", "tp1": "680", "tp2": "730", "ichimokuKumo": "Cours par rapport au nuage Kumo", "ichimokuTK": "Position Tenkan / Kijun", "ichimokuChikou": "Validation Chikou Span", "tradeExamples": [{ "title": "Accumulation sur repli", "rrRatio": "1:2.2", "setupSummary": "Achat sur support majeur", "entry": "615 €", "stopLoss": "565 €", "target": "725 €" }] },
-  "qvmComposite": { "overallScore": 76, "qualityScore": 80, "valuationScore": 72, "momentumScore": 75, "qualityAnalysis": "Qualité marges et bilan", "valuationAnalysis": "Niveau des multiples", "momentumAnalysis": "Dynamique des cours et révisions" }
+  "growthAnalysis": { "cagrHist": "+8.5%", "cagrEpsEst": "+9.2%", "revisionTrend": "Haussière", "lastSurprise": "+2.4%", "historicalGrowthSummary": "Trajectoire (1 phrase)", "growthOutlook": "Perspectives (1 phrase)", "growthDrivers": ["Moteur 1", "Moteur 2"], "marketRumors": [{ "source": "Presse", "credibility": "Vérifié", "text": "Catalyseur récent" }] },
+  "governanceAndCapital": { "majorShareholders": [{ "name": "Actionnaire", "percentage": "%" }], "governanceNotes": "Gouvernance (court)" },
+  "perspectives": { "guidanceSummary": "Guidance (1 phrase)", "strategicPillars": ["Pilier 1", "Pilier 2"] },
+  "analystConsensusAndNews": { "consensusRecommendation": "Achat", "targetPriceAvg": "Cible €", "consensusSummary": "Consensus (court)" },
+  "documentedRisks": [{ "category": "Risque", "description": "Description courte" }],
+  "shortInterest": { "shortCapitalPct": "0.5%", "shortSqueezePotential": "Faible", "shortAnalysis": "Shorts AMF" },
+  "portfolioEntryIndicators": { "grahamStatus": "Validé", "grahamDesc": "Critère valeur", "kellyValue": "4.5%", "kellyDesc": "Sizing", "kijunStatus": "Au-dessus", "kijunDesc": "Position Kijun" },
+  "leonceDiagnostic": { "overallScore": 76, "stAnalysis": "Lecture CT (1 phrase)", "mtAnalysis": "Thèse MT (1 phrase)" },
+  "tradingPlan": { "entryZone": "0", "stopLoss": "0", "tp1": "0", "tp2": "0", "ichimokuKumo": "Position Kumo", "ichimokuTK": "Tenkan/Kijun", "ichimokuChikou": "Chikou Span", "tradeExamples": [{ "title": "Setup", "rrRatio": "1:2.2", "setupSummary": "Plan", "entry": "€", "stopLoss": "€", "target": "€" }] },
+  "qvmComposite": { "overallScore": 76, "qualityScore": 80, "valuationScore": 72, "momentumScore": 75, "qualityAnalysis": "Qualité", "valuationAnalysis": "Valorisation", "momentumAnalysis": "Momentum" }
 }`;
 
             try {
                 setTimeout(() => {
-                    document.getElementById("loadingStatusText").innerText = "Synthèse parallèle Fondamentale & Technique sur contexte XML (29 sources)...";
+                    document.getElementById("loadingStatusText").innerText = "Synthèse parallèle 3 volets (Identité • Valorisation • Plan d'Exécution)...";
                     document.getElementById("loadingProgressBar").style.width = "78%";
-                }, 900);
+                }, 700);
 
-                const [res1, res2] = await Promise.allSettled([
+                const [res1, res2, res3] = await Promise.allSettled([
                     callGeminiHydrogenProxy({
                         mode: "stock_analysis_part1",
                         subjectQuery: query,
@@ -1742,15 +1732,23 @@ Ne laisse AUCUNE chaîne vide. Respecte exactement cette structure JSON :
                         systemPrompt,
                         userPrompt: userPromptPart2,
                         skipCorpusFetch: true
+                    }),
+                    callGeminiHydrogenProxy({
+                        mode: "stock_analysis_part3",
+                        subjectQuery: query,
+                        systemPrompt,
+                        userPrompt: userPromptPart3,
+                        skipCorpusFetch: true
                     })
                 ]);
 
-                if (res1.status === "rejected" && res2.status === "rejected") {
-                    throw new Error(res1.reason?.message || res2.reason?.message || "Échec de l'audit sur les 29 sources.");
+                if (res1.status === "rejected" && res2.status === "rejected" && res3.status === "rejected") {
+                    throw new Error(res1.reason?.message || res2.reason?.message || res3.reason?.message || "Échec de l'audit sur les 29 sources.");
                 }
 
                 const part1 = res1.status === "fulfilled" ? res1.value : {};
                 const part2 = res2.status === "fulfilled" ? res2.value : {};
+                const part3 = res3.status === "fulfilled" ? res3.value : {};
                 const cleanObj = (obj) => {
                     if (!obj || typeof obj !== "object") return {};
                     const out = {};
@@ -1764,10 +1762,12 @@ Ne laisse AUCUNE chaîne vide. Respecte exactement cette structure JSON :
                 const mergedCompanyInfo = {
                     name: query,
                     ticker: query.toUpperCase(),
+                    ...cleanObj(part3.companyInfo),
                     ...cleanObj(part2.companyInfo),
                     ...cleanObj(part1.companyInfo)
                 };
                 const report = {
+                    ...part3,
                     ...part2,
                     ...part1,
                     companyInfo: mergedCompanyInfo
@@ -1781,8 +1781,8 @@ Ne laisse AUCUNE chaîne vide. Respecte exactement cette structure JSON :
                 document.getElementById("resultsContainer").classList.remove("hidden");
                 document.getElementById("quickNavContainer").classList.remove("hidden");
 
-                if (res1.status === "rejected" || res2.status === "rejected") {
-                    showToast(`Audit partiel affiché pour ${report.companyInfo?.ticker || query} (une sous-requête a expiré).`, "warning");
+                if (res1.status === "rejected" || res2.status === "rejected" || res3.status === "rejected") {
+                    showToast(`Audit partiel affiché pour ${report.companyInfo?.ticker || query}.`, "warning");
                 } else {
                     showToast(`Audit ${report.companyInfo?.ticker || query} terminé (29 sources)`, "success");
                 }
