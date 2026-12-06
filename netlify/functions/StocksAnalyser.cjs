@@ -1,4 +1,115 @@
 /**
+ * Proxy IA & Collecte Parallèle 29 Sources Certifiées (Netlify Function CJS)
+ * Modèle exclusif : gemini-4-hydrogen (via variable d'environnement StocksAnalyserKey)
+ */
+
+const CERTIFIED_SOURCES = [
+  { id: "1", name: "Yahoo Finance Search", buildUrl: (q) => `https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(q)}&quotesCount=5&newsCount=5` },
+  { id: "2", name: "Boursorama", buildUrl: (q) => `https://www.boursorama.com/recherche/?query=${encodeURIComponent(q)}` },
+  { id: "3", name: "Zonebourse", buildUrl: (q) => `https://www.zonebourse.com/recherche/?q=${encodeURIComponent(q)}` },
+  { id: "4", name: "Euronext Live", buildUrl: (q) => `https://live.euronext.com/fr/search_instruments/${encodeURIComponent(q)}` },
+  { id: "5", name: "AMF BDIF", buildUrl: (q) => `https://bdif.amf-france.org/fr?rechercheTexte=${encodeURIComponent(q)}` },
+  { id: "6", name: "Investing.com FR", buildUrl: (q) => `https://fr.investing.com/search/?q=${encodeURIComponent(q)}` },
+  { id: "7", name: "ABC Bourse", buildUrl: (q) => `https://www.abcbourse.com/marches/cotation_${encodeURIComponent(q)}` },
+  { id: "8", name: "Boursier.com", buildUrl: (q) => `https://www.boursier.com/recherche?q=${encodeURIComponent(q)}` },
+  { id: "9", name: "Les Echos Investir", buildUrl: (q) => `https://investir.lesechos.fr/recherche?q=${encodeURIComponent(q)}` },
+  { id: "10", name: "Tradingsat BFM", buildUrl: (q) => `https://www.tradingsat.com/recherche.html?q=${encodeURIComponent(q)}` },
+  { id: "11", name: "Le Revenu", buildUrl: (q) => `https://www.lerevenu.com/?s=${encodeURIComponent(q)}` },
+  { id: "12", name: "Capital Bourse", buildUrl: (q) => `https://www.capital.fr/recherche?q=${encodeURIComponent(q)}` },
+  { id: "13", name: "Reuters Markets", buildUrl: (q) => `https://www.reuters.com/site-search/?query=${encodeURIComponent(q)}` },
+  { id: "14", name: "Financial Times", buildUrl: (q) => `https://www.ft.com/search?q=${encodeURIComponent(q)}` },
+  { id: "15", name: "Bloomberg Europe", buildUrl: (q) => `https://www.bloomberg.com/search?query=${encodeURIComponent(q)}` },
+  { id: "16", name: "MarketScreener", buildUrl: (q) => `https://www.marketscreener.com/search/?q=${encodeURIComponent(q)}` },
+  { id: "17", name: "Morningstar FR", buildUrl: (q) => `https://www.morningstar.fr/fr/util/search.aspx?q=${encodeURIComponent(q)}` },
+  { id: "18", name: "Simply Wall St", buildUrl: (q) => `https://simplywall.st/search?q=${encodeURIComponent(q)}` },
+  { id: "19", name: "Alpha Spread", buildUrl: (q) => `https://www.alphaspread.com/search?q=${encodeURIComponent(q)}` },
+  { id: "20", name: "StockAnalysis", buildUrl: (q) => `https://stockanalysis.com/search/?q=${encodeURIComponent(q)}` },
+  { id: "21", name: "TradingView", buildUrl: (q) => `https://fr.tradingview.com/symbols/${encodeURIComponent(q)}/` },
+  { id: "22", name: "Seeking Alpha", buildUrl: (q) => `https://seekingalpha.com/search?q=${encodeURIComponent(q)}` },
+  { id: "23", name: "S&P Global", buildUrl: (q) => `https://www.spglobal.com/en/search?q=${encodeURIComponent(q)}` },
+  { id: "24", name: "Moody's Ratings", buildUrl: (q) => `https://www.moodys.com/search?keyword=${encodeURIComponent(q)}` },
+  { id: "25", name: "Fitch Ratings", buildUrl: (q) => `https://www.fitchratings.com/search?query=${encodeURIComponent(q)}` },
+  { id: "26", name: "INSEE Conjoncture", buildUrl: (q) => `https://www.insee.fr/fr/recherche?q=${encodeURIComponent(q)}` },
+  { id: "27", name: "Banque de France", buildUrl: (q) => `https://www.banque-france.fr/fr/recherche?search_api_fulltext=${encodeURIComponent(q)}` },
+  { id: "28", name: "BCE Data Portal", buildUrl: (q) => `https://data.ecb.europa.eu/search?search_api_fulltext=${encodeURIComponent(q)}` },
+  { id: "29", name: "Google Finance News", buildUrl: (q) => `https://news.google.com/rss/search?q=${encodeURIComponent(q + " bourse euronext")}&hl=fr&gl=FR&ceid=FR:fr` }
+];
+
+function escapeXmlAttr(str) {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
+function stripHtmlToCompactText(raw, maxLen = 220) {
+  if (!raw) return "";
+  return String(raw)
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;|&amp;|&quot;|&#39;|&lt;|&gt;/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, maxLen);
+}
+
+/**
+ * Snapshot Yahoo Finance en direct (cours, variation, capitalisation, news récentes) en < 800 ms
+ */
+async function fetchLiveMarketSnapshot(query) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 850);
+  try {
+    const searchUrl = `https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(query)}&quotesCount=3&newsCount=4`;
+    const res = await fetch(searchUrl, {
+      headers: { "User-Agent": "Mozilla/5.0" },
+      signal: controller.signal
+    });
+    clearTimeout(timer);
+    if (!res.ok) return "";
+    const json = await res.json();
+    const quotes = (json.quotes || []).slice(0, 2).map((q) => `${q.shortname || q.longname || q.symbol} (${q.symbol}, ${q.exchDisp || ""})`).join(" ; ");
+    const news = (json.news || []).slice(0, 4).map((n) => `- ${n.title} (${n.publisher || ""})`).join("\n");
+    return [quotes ? `Instruments détectés : ${quotes}` : "", news ? `Dépêches récentes :\n${news}` : ""].filter(Boolean).join("\n");
+  } catch {
+    clearTimeout(timer);
+    return "";
+  }
+}
+
+/**
+ * Flux d'actualités ciblées (Google News RSS + Yahoo Search) pour Radar Rumeurs / Gérants / VS (< 850 ms)
+ */
+async function fetchTargetedWebDigest(query) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 850);
+  try {
+    const rssUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(query + " bourse")}&hl=fr&gl=FR&ceid=FR:fr`;
+    const res = await fetch(rssUrl, {
+      headers: { "User-Agent": "Mozilla/5.0" },
+      signal: controller.signal
+    });
+    clearTimeout(timer);
+    if (!res.ok) return "";
+    const xml = await res.text();
+    const titles = [];
+    const regex = /<item>[\s\S]*?<title><!\[CDATA\[(.*?)\]\]><\/title>|<item>[\s\S]*?<title>(.*?)<\/title>/gi;
+    let match;
+    while ((match = regex.exec(xml)) !== null && titles.length < 6) {
+      const t = (match[1] || match[2] || "").trim();
+      if (t) titles.push(`- ${t}`);
+    }
+    return titles.join("\n");
+  } catch {
+    clearTimeout(timer);
+    return "";
+  }
+}
+
+/**
  * Interroge une source certifiée avec un timeout court (350 ms) pour préserver le budget temps Netlify
  */
 async function fetchSingleCertifiedSource(source, query) {
@@ -62,7 +173,6 @@ function parseAndCleanModelJson(rawText) {
         return JSON.parse(cleaned.slice(start, end + 1));
       } catch {}
     }
-    // Tentative de réparation automatique si la réponse a été coupée en fin de flux
     if (start !== -1) {
       let candidate = cleaned.slice(start).replace(/,\s*$/, "");
       const quoteCount = (candidate.match(/(?<!\\)"/g) || []).length;
@@ -84,7 +194,7 @@ function parseAndCleanModelJson(rawText) {
 /**
  * Appel principal vers l'API gemini-4-hydrogen avec gestion stricte de la deadline Netlify
  */
-async function callGeminiWithFallback(apiKey, primaryModel, payload, deadlineMs = Date.now() + 8200) {
+async function callGeminiWithFallback(apiKey, primaryModel, payload, deadlineMs = Date.now() + 8400) {
   const targetModel = primaryModel || "gemini-4-hydrogen";
   const useSearchTool = Boolean(payload?.tools?.length);
   const remainingForModel = deadlineMs - Date.now();
@@ -156,7 +266,7 @@ async function callGeminiWithFallback(apiKey, primaryModel, payload, deadlineMs 
  * Handler Netlify Serverless (POST /.netlify/functions/StocksAnalyser)
  */
 exports.handler = async function (event) {
-  const netlifyDeadlineMs = Date.now() + 8500;
+  const netlifyDeadlineMs = Date.now() + 8600;
   const headers = {
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Headers": "Content-Type",
