@@ -2498,12 +2498,15 @@ Ne laisse AUCUNE chaîne vide. Respecte exactement cette structure JSON :
             const cboe = data.cboeIndices || {};
             const fed = data.cmeFedWatch || {};
             const bce = data.bceRates || {};
+            const credit = data.creditAndLiquidity || {};
+            const macro = data.macroSurprises || {};
+            const sector = data.sectorRotation || {};
 
-            const fgVal = Number(cnn.value) || 50;
-            document.getElementById("cnnValDisplay").innerText = fgVal.toFixed(1);
-            document.getElementById("cnnPointer").style.left = `${Math.min(98, Math.max(2, fgVal))}%`;
+            const fgVal = typeof cnn.value === "number" ? cnn.value : null;
+            document.getElementById("cnnValDisplay").innerText = fgVal !== null ? fgVal.toFixed(1) : "--";
+            document.getElementById("cnnPointer").style.left = `${fgVal !== null ? Math.min(98, Math.max(2, fgVal)) : 50}%`;
             document.getElementById("cnnLabelBadge").innerText = (cnn.sentiment || "Neutre").toUpperCase();
-            document.getElementById("snapCnnVal").innerText = `${fgVal.toFixed(0)} / 100`;
+            document.getElementById("snapCnnVal").innerText = fgVal !== null ? `${fgVal.toFixed(0)} / 100` : "--";
 
             const subs = cnn.subIndicators || {};
             document.getElementById("cnnSubMomentum").innerText = subs.momentum || "--";
@@ -2518,14 +2521,16 @@ Ne laisse AUCUNE chaîne vide. Respecte exactement cette structure JSON :
             document.getElementById("cboeVixeqVal").innerText = cboe.vixeq ?? "--";
             document.getElementById("cboeDspxVal").innerText = cboe.dspx ?? "--";
             document.getElementById("cboeRegimeBadge").innerText = cboe.regime || "--";
-            document.getElementById("snapVixVal").innerText = `VIX ${cboe.vix ?? "--"}`;
-            document.getElementById("cboeRegimeAnalysis").innerText = `VIX à ${cboe.vix} et dispersion DSPX à ${cboe.dspx}. Régime actuel : ${cboe.regime}.`;
+            document.getElementById("snapVixVal").innerText = cboe.vix !== null && cboe.vix !== undefined ? `VIX ${cboe.vix}` : "--";
+            document.getElementById("cboeRegimeAnalysis").innerText = cboe.vix !== null && cboe.vix !== undefined
+                ? `VIX à ${cboe.vix}${cboe.dspx !== null && cboe.dspx !== undefined ? ` et dispersion DSPX à ${cboe.dspx}` : ""}. Régime actuel : ${cboe.regime || "--"}.`
+                : "Flux volatilité Cboe en attente.";
 
             const probs = fed.probabilities || {};
             const cutTotal = (probs.cut50Pct || 0) + (probs.cut25Pct || 0);
             const holdTotal = probs.holdPct || 0;
             const hikeTotal = probs.hike25Pct || 0;
-            document.getElementById("fedExpectedBps").innerText = fed.expectedBps || "0 bps";
+            document.getElementById("fedExpectedBps").innerText = fed.expectedBps || "--";
             document.getElementById("fedCutBar").style.width = `${cutTotal}%`;
             document.getElementById("fedHoldBar").style.width = `${holdTotal}%`;
             document.getElementById("fedHikeBar").style.width = `${hikeTotal}%`;
@@ -2533,38 +2538,38 @@ Ne laisse AUCUNE chaîne vide. Respecte exactement cette structure JSON :
             document.getElementById("fedHoldPct").innerText = `${holdTotal}%`;
             document.getElementById("fedHikePct").innerText = `${hikeTotal}%`;
 
-            document.getElementById("bceDepositVal").innerText = bce.depositRate || "2.50%";
-            document.getElementById("rateBiasBadge").innerText = bce.bias || "Neutre";
-            document.getElementById("snapRatesVal").innerText = `BCE ${bce.depositRate || "2.50%"}`;
+            document.getElementById("bceDepositVal").innerText = bce.depositRate || "--";
+            document.getElementById("rateBiasBadge").innerText = bce.bias || "--";
+            document.getElementById("snapRatesVal").innerText = bce.depositRate ? `BCE ${bce.depositRate}` : "--";
             document.getElementById("ratesImpactAnalysis").innerText = bce.diagnostic || "--";
 
-            const estrNum = parseFrenchNumber(bce.estrRate, 2.42);
-            document.getElementById("estrForward3mVal").innerText = `${(estrNum - 0.10).toFixed(2)}%`;
-            document.getElementById("estrForward6mVal").innerText = `${(estrNum - 0.25).toFixed(2)}%`;
-            document.getElementById("estrForward12mVal").innerText = `${(estrNum - 0.35).toFixed(2)}%`;
+            const estrNum = parseFrenchNumber(bce.estrRate, NaN);
+            document.getElementById("estrForward3mVal").innerText = Number.isFinite(estrNum) ? `${(estrNum - 0.10).toFixed(2)}%` : "--";
+            document.getElementById("estrForward6mVal").innerText = Number.isFinite(estrNum) ? `${(estrNum - 0.25).toFixed(2)}%` : "--";
+            document.getElementById("estrForward12mVal").innerText = Number.isFinite(estrNum) ? `${(estrNum - 0.35).toFixed(2)}%` : "--";
 
             if (typeof bce.oat10y === "number") document.getElementById("inputOatRate").value = bce.oat10y.toFixed(2);
             if (typeof bce.bund10y === "number") document.getElementById("inputBundRate").value = bce.bund10y.toFixed(2);
 
-            document.getElementById("fciVal").innerText = "-0.35 (Souple)";
-            document.getElementById("itraxxVal").innerText = "298 bps";
-            document.getElementById("bceLiquidityVal").innerText = "2.95 Tn€";
-            document.getElementById("fciStatusBadge").innerText = "Crédit Stable";
-            document.getElementById("fciAnalysisText").innerText = "L'indice iTraxx Crossover sous 320 bps confirme l'absence de stress de liquidité sur le crédit High Yield européen.";
-            document.getElementById("snapItraxxVal").innerText = "298 bps";
+            document.getElementById("fciVal").innerText = credit.fciLabel || "--";
+            document.getElementById("itraxxVal").innerText = credit.creditSpreadLabel || "--";
+            document.getElementById("bceLiquidityVal").innerText = credit.eurUsdLabel || "--";
+            document.getElementById("fciStatusBadge").innerText = credit.statusBadge || "--";
+            document.getElementById("fciAnalysisText").innerText = credit.diagnostic || "--";
+            document.getElementById("snapItraxxVal").innerText = credit.creditSpreadLabel || "--";
 
-            document.getElementById("cesiEurVal").innerText = "+14.2";
-            document.getElementById("cesiUsVal").innerText = "+18.5";
-            document.getElementById("pmiEurVal").innerText = "50.6";
-            document.getElementById("cesiStatusBadge").innerText = "Expansion Modérée";
-            document.getElementById("cesiAnalysisText").innerText = "Les surprises macroéconomiques restent en territoire positif en Zone Euro et aux États-Unis.";
-            document.getElementById("snapCesiVal").innerText = "EUR +14.2";
+            document.getElementById("cesiEurVal").innerText = macro.cacPerfLabel || "--";
+            document.getElementById("cesiUsVal").innerText = macro.sp500PerfLabel || "--";
+            document.getElementById("pmiEurVal").innerText = macro.stoxxPerfLabel || "--";
+            document.getElementById("cesiStatusBadge").innerText = macro.statusBadge || "--";
+            document.getElementById("cesiAnalysisText").innerText = macro.diagnostic || "--";
+            document.getElementById("snapCesiVal").innerText = macro.cacPerfLabel ? `CAC ${macro.cacPerfLabel}` : "--";
 
-            document.getElementById("ratioCyclDefVal").innerText = "1.08x";
-            document.getElementById("cacBreadthVal").innerText = "62.5%";
-            document.getElementById("betaMultiplierVal").innerText = "1.05x";
-            document.getElementById("sectorRotationBadge").innerText = "Cycliques & Quality";
-            document.getElementById("sectorDirectivesText").innerText = "Privilégier les valeurs à fort pricing power, bilan sain (Debt/EBITDA < 1,5x) et génération de FCF.";
+            document.getElementById("ratioCyclDefVal").innerText = sector.ratioCacStoxx || "--";
+            document.getElementById("cacBreadthVal").innerText = sector.cacLevelLabel || "--";
+            document.getElementById("betaMultiplierVal").innerText = sector.betaMultiplier || "--";
+            document.getElementById("sectorRotationBadge").innerText = sector.regimeBadge || "--";
+            document.getElementById("sectorDirectivesText").innerText = data.aiSynthesis?.allocationDirective || sector.diagnostic || "--";
 
             calculatePrecisionSpread();
         }
