@@ -3300,58 +3300,272 @@ RÈGLE ABSOLUE : Remplis TOUS les champs JSON demandés avec des valeurs précis
             const val = currentReportData.valuationMultiples || {};
             const diag = currentReportData.leonceDiagnostic || {};
             const qvm = currentReportData.qvmComposite || {};
+            const cfa = currentReportData.cfaPersona || {};
+            const cmt = currentReportData.cmtPersona || {};
+            const mna = currentReportData.mnaPersona || {};
+            const bay = currentReportData.bayesianPerspective || {};
+            const gr = currentReportData.growthAnalysis || {};
+            const con = currentReportData.analystConsensusAndNews || {};
+            const sh = currentReportData.shortInterest || {};
+            const pf = currentReportData.portfolioEntryIndicators || {};
+            const tp = currentReportData.tradingPlan || {};
+            const risks = Array.isArray(currentReportData.documentedRisks) ? currentReportData.documentedRisks : [];
+            const drivers = Array.isArray(gr.growthDrivers) ? gr.growthDrivers : [];
+
+            const entryVal = parseFloat(document.getElementById("planEntryInput")?.value) || 0;
+            const slVal = parseFloat(document.getElementById("planStopLossInput")?.value) || 0;
+            const tp1Val = parseFloat(document.getElementById("planTP1Input")?.value) || 0;
+            const tp2Val = parseFloat(document.getElementById("planTP2Input")?.value) || 0;
+            const sharesVal = parseInt(document.getElementById("mmSharesInput")?.value, 10) || 0;
+
+            const slPct = entryVal > 0 ? round2(((slVal - entryVal) / entryVal) * 100) : 0;
+            const tp1Pct = entryVal > 0 ? round2(((tp1Val - entryVal) / entryVal) * 100) : 0;
+            const tp2Pct = entryVal > 0 ? round2(((tp2Val - entryVal) / entryVal) * 100) : 0;
+            const riskPerSh = Math.max(0.01, entryVal - slVal);
+            const rr1 = entryVal > slVal ? round2((tp1Val - entryVal) / riskPerSh) : 0;
+            const rr2 = entryVal > slVal ? round2((tp2Val - entryVal) / riskPerSh) : 0;
+            const capEngaged = round2(sharesVal * entryVal);
+            const maxRiskEur = round2(sharesVal * riskPerSh);
+
+            const scoreGlobal = Number(diag.overallScore ?? qvm.overallScore ?? 0);
+            const verdictLabel = scoreGlobal >= 75 ? "CONVICTION FORTE • ACHAT" : scoreGlobal >= 60 ? "PROFIL CONSTRUCTIF • ACCUMULER" : scoreGlobal >= 45 ? "NEUTRE • SURVEILLANCE" : "PRUDENCE • ÉVITER";
+            const verdictColor = scoreGlobal >= 75 ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40" : scoreGlobal >= 60 ? "bg-sky-500/20 text-sky-300 border-sky-500/40" : scoreGlobal >= 45 ? "bg-amber-500/20 text-amber-300 border-amber-500/40" : "bg-rose-500/20 text-rose-300 border-rose-500/40";
+
+            document.getElementById("summaryModalTitle").innerText = `Note de Comité 360° • ${info.name || "--"}`;
+            document.getElementById("summaryModalTicker").innerText = `${info.ticker || "--"} • ${info.isin || "--"}`;
+
+            document.getElementById("summaryModalContent").innerHTML = `
+                <!-- 1. VERDICT EXÉCUTIF & SCORES -->
+                <div class="p-4 rounded-xl bg-slate-950 border border-sky-500/30 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
+                    <div class="space-y-1">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="px-3 py-1 rounded-full text-xs font-black font-mono border ${verdictColor}">${verdictLabel}</span>
+                            <span class="px-2.5 py-0.5 rounded bg-slate-900 border border-slate-800 font-mono text-[11px] text-slate-300">${escapeHTML(info.index || info.market || "Euronext")} • ${escapeHTML(info.icbSector || "--")}</span>
+                        </div>
+                        <p class="text-xs text-slate-300 pt-1">${escapeHTML(info.summary || "--")}</p>
+                    </div>
+                    <div class="grid grid-cols-3 gap-2 font-mono text-xs shrink-0 w-full lg:w-auto text-center">
+                        <div class="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
+                            <span class="text-[9px] text-slate-400 uppercase block">Score Global</span>
+                            <strong class="text-lg font-black text-sky-400">${escapeHTML(String(diag.overallScore ?? "--"))}/100</strong>
+                        </div>
+                        <div class="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
+                            <span class="text-[9px] text-slate-400 uppercase block">Q / V / M</span>
+                            <strong class="text-xs font-black text-amber-300">${escapeHTML(String(qvm.qualityScore ?? "--"))} / ${escapeHTML(String(qvm.valuationScore ?? "--"))} / ${escapeHTML(String(qvm.momentumScore ?? "--"))}</strong>
+                        </div>
+                        <div class="p-2.5 rounded-xl bg-slate-900 border border-slate-800">
+                            <span class="text-[9px] text-slate-400 uppercase block">Proba T+1</span>
+                            <strong class="text-base font-black text-emerald-400">${escapeHTML(bay.probBullish || "--")}</strong>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2. FONDAMENTAUX, BILAN & VALORISATION -->
+                <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2.5 font-mono text-xs">
+                    <div class="p-3 rounded-xl bg-slate-950 border border-slate-800">
+                        <span class="text-[10px] text-slate-400 block">CA / EBITDA</span>
+                        <strong class="text-white">${escapeHTML(kpi.revenue || "--")}</strong>
+                        <span class="text-[10px] text-sky-300 block">EBITDA : ${escapeHTML(kpi.ebitda || "--")}</span>
+                    </div>
+                    <div class="p-3 rounded-xl bg-slate-950 border border-slate-800">
+                        <span class="text-[10px] text-slate-400 block">FCF / Marge Op.</span>
+                        <strong class="text-teal-300">${escapeHTML(kpi.fcf || "--")}</strong>
+                        <span class="text-[10px] text-slate-300 block">Marge : ${escapeHTML(kpi.operatingMargin || "--")}</span>
+                    </div>
+                    <div class="p-3 rounded-xl bg-slate-950 border border-slate-800">
+                        <span class="text-[10px] text-slate-400 block">Dette / Levier</span>
+                        <strong class="text-rose-400">${escapeHTML(kpi.netDebt || "--")}</strong>
+                        <span class="text-[10px] text-slate-300 block">D/EBITDA : ${escapeHTML(hs.debtEbitda || cfa.debtEbitda || "--")}</span>
+                    </div>
+                    <div class="p-3 rounded-xl bg-slate-950 border border-slate-800">
+                        <span class="text-[10px] text-slate-400 block">Solidité Bilan</span>
+                        <strong class="text-emerald-400">F: ${escapeHTML(String(hs.piotroskiScore ?? "--"))}/9 • Z: ${escapeHTML(String(hs.altmanZScore ?? "--"))}</strong>
+                        <span class="text-[10px] text-slate-300 block">ROE : ${escapeHTML(cfa.roe || "--")}</span>
+                    </div>
+                    <div class="p-3 rounded-xl bg-slate-950 border border-slate-800">
+                        <span class="text-[10px] text-slate-400 block">Multiples</span>
+                        <strong class="text-white">PER ${escapeHTML(val.peRatio || "--")}</strong>
+                        <span class="text-[10px] text-slate-300 block">EV/EBITDA ${escapeHTML(val.evEbitda || "--")}</span>
+                    </div>
+                    <div class="p-3 rounded-xl bg-slate-950 border border-slate-800">
+                        <span class="text-[10px] text-slate-400 block">Cible Consensus</span>
+                        <strong class="text-amber-300">${escapeHTML(con.targetPriceAvg || "--")}</strong>
+                        <span class="text-[10px] text-emerald-400 block">${escapeHTML(con.consensusRecommendation || "--")}</span>
+                    </div>
+                </div>
+
+                <!-- 3. THÈSES CT / MT & TRIPLE AUDIT -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                    <div class="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
+                        <div class="flex items-center justify-between font-mono font-bold text-teal-400 uppercase">
+                            <span>Lecture Court Terme & Ichimoku</span>
+                            <span class="text-[10px] text-slate-400">Kijun : ${escapeHTML(pf.kijunStatus || "--")}</span>
+                        </div>
+                        <p class="text-slate-200 leading-relaxed">${escapeHTML(diag.stAnalysis || "--")}</p>
+                        <div class="text-[11px] font-mono text-slate-400 pt-1 border-t border-slate-900">
+                            Kumo : <span class="text-slate-200">${escapeHTML(tp.ichimokuKumo || "--")}</span> • Invalidation : <span class="text-rose-400">${escapeHTML(cmt.invalidationCondition || "--")}</span>
+                        </div>
+                    </div>
+                    <div class="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
+                        <div class="flex items-center justify-between font-mono font-bold text-sky-400 uppercase">
+                            <span>Thèse Moyen Terme & Valorisation M&A</span>
+                            <span class="text-[10px] text-purple-300">ROIC−WACC : ${escapeHTML(val.roicWacc || "--")}</span>
+                        </div>
+                        <p class="text-slate-200 leading-relaxed">${escapeHTML(diag.mtAnalysis || "--")}</p>
+                        <div class="grid grid-cols-3 gap-2 text-center font-mono text-[11px] bg-slate-900 p-2 rounded-lg border border-slate-800">
+                            <div><span class="text-slate-500 block">Bear</span><strong class="text-rose-400">${escapeHTML(mna.bearPrice || "--")}</strong></div>
+                            <div><span class="text-slate-500 block">Base M&A</span><strong class="text-sky-300">${escapeHTML(mna.basePrice || "--")}</strong></div>
+                            <div><span class="text-slate-500 block">Bull</span><strong class="text-emerald-400">${escapeHTML(mna.bullPrice || "--")}</strong></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 4. CATALYSEURS VS RISQUES & FILTRES INSTITUTIONNELS -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                    <div class="p-4 rounded-xl bg-slate-950 border border-emerald-500/20 space-y-2">
+                        <div class="font-mono font-bold text-emerald-400 uppercase flex items-center justify-between">
+                            <span>Catalyseurs & Croissance (${escapeHTML(gr.cagrEpsEst || "--")} BPA)</span>
+                            <span class="text-[10px] text-slate-400">Révisions : ${escapeHTML(gr.revisionTrend || "--")}</span>
+                        </div>
+                        <ul class="space-y-1 text-slate-300">
+                            ${drivers.slice(0, 3).map(d => `<li class="flex items-start space-x-1.5"><i class="fa-solid fa-check text-emerald-400 mt-0.5"></i><span>${escapeHTML(d)}</span></li>`).join("") || `<li>${escapeHTML(gr.growthOutlook || "--")}</li>`}
+                        </ul>
+                    </div>
+                    <div class="p-4 rounded-xl bg-slate-950 border border-rose-500/20 space-y-2">
+                        <div class="font-mono font-bold text-rose-400 uppercase flex items-center justify-between">
+                            <span>Risques Clés & Positionnement AMF</span>
+                            <span class="text-[10px] text-slate-400">Short : ${escapeHTML(sh.shortCapitalPct || "--")}</span>
+                        </div>
+                        <ul class="space-y-1 text-slate-300">
+                            ${risks.slice(0, 2).map(r => `<li class="flex items-start space-x-1.5"><i class="fa-solid fa-triangle-exclamation text-rose-400 mt-0.5"></i><span><strong class="text-slate-200">${escapeHTML(r.category || "Risque")} :</strong> ${escapeHTML(r.description || "")}</span></li>`).join("") || `<li>Aucun risque critique signalé.</li>`}
+                        </ul>
+                        <div class="text-[10px] font-mono text-slate-400 pt-1 border-t border-slate-900">
+                            Filtres : Graham <strong class="text-slate-200">${escapeHTML(pf.grahamStatus || "--")}</strong> • Kelly <strong class="text-sky-300">${escapeHTML(pf.kellyValue || "--")}</strong> • Dividende <strong class="text-teal-300">${escapeHTML(hs.dividendYield || "--")}</strong>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 5. PLAN D'EXÉCUTION & SIZING MONEY MANAGEMENT -->
+                <div class="p-4 rounded-xl bg-slate-950 border border-emerald-500/40 font-mono text-xs space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
+                        <span class="font-bold text-emerald-300 uppercase"><i class="fa-solid fa-crosshairs mr-1.5"></i>Plan d'Exécution & Sizing Portefeuille</span>
+                        <span class="text-[11px] text-slate-300">Position : <strong class="text-white">${sharesVal} actions</strong> (${capEngaged.toLocaleString("fr-FR")} €) • Risque Max : <strong class="text-rose-400">-${maxRiskEur.toFixed(2)} €</strong></span>
+                    </div>
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                        <div class="p-2.5 rounded-lg bg-slate-900 border border-slate-800">
+                            <span class="text-slate-400 block text-[10px]">ENTRÉE CIBLE</span>
+                            <strong class="text-sm text-sky-300">${entryVal > 0 ? entryVal.toFixed(2) : "--"} €</strong>
+                        </div>
+                        <div class="p-2.5 rounded-lg bg-slate-900 border border-slate-800">
+                            <span class="text-slate-400 block text-[10px]">STOP LOSS (${slPct.toFixed(1)}%)</span>
+                            <strong class="text-sm text-rose-400">${slVal > 0 ? slVal.toFixed(2) : "--"} €</strong>
+                        </div>
+                        <div class="p-2.5 rounded-lg bg-slate-900 border border-slate-800">
+                            <span class="text-slate-400 block text-[10px]">TP1 (+${tp1Pct.toFixed(1)}% • R:R 1:${rr1.toFixed(1)})</span>
+                            <strong class="text-sm text-emerald-400">${tp1Val > 0 ? tp1Val.toFixed(2) : "--"} €</strong>
+                        </div>
+                        <div class="p-2.5 rounded-lg bg-slate-900 border border-slate-800">
+                            <span class="text-slate-400 block text-[10px]">TP2 (+${tp2Pct.toFixed(1)}% • R:R 1:${rr2.toFixed(1)})</span>
+                            <strong class="text-sm text-teal-300">${tp2Val > 0 ? tp2Val.toFixed(2) : "--"} €</strong>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            document.getElementById("summaryModal").classList.remove("hidden");
+        }
+
+        function closeSummaryModal() {
+            document.getElementById("summaryModal").classList.add("hidden");
+        }
+
+        function copyTextFallback(text) {
+            const ta = document.createElement("textarea");
+            ta.value = text;
+            ta.style.position = "fixed";
+            ta.style.opacity = "0";
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand("copy");
+            document.body.removeChild(ta);
+        }
+
+        function copyInvestorNote() {
+            if (!currentReportData) return;
+            const info = currentReportData.companyInfo || {};
+            const kpi = currentReportData.financialKPIs || {};
+            const hs = currentReportData.healthScores || {};
+            const val = currentReportData.valuationMultiples || {};
+            const diag = currentReportData.leonceDiagnostic || {};
+            const qvm = currentReportData.qvmComposite || {};
             const mna = currentReportData.mnaPersona || {};
             const con = currentReportData.analystConsensusAndNews || {};
-
             const entry = document.getElementById("planEntryInput")?.value || "--";
             const sl = document.getElementById("planStopLossInput")?.value || "--";
             const tp1 = document.getElementById("planTP1Input")?.value || "--";
             const tp2 = document.getElementById("planTP2Input")?.value || "--";
 
-            document.getElementById("summaryModalTitle").innerText = `Synthèse 360° • ${info.name || "--"}`;
-            document.getElementById("summaryModalTicker").innerText = info.ticker || "--";
+            const md = `# Note de Comité 360° : ${info.name || ""} (${info.ticker || ""})
+- **ISIN** : ${info.isin || "--"} | **Indice** : ${info.index || "--"} | **Secteur** : ${info.icbSector || "--"}
+- **Score Global** : ${diag.overallScore ?? "--"}/100 (QVM : ${qvm.qualityScore ?? "--"}/${qvm.valuationScore ?? "--"}/${qvm.momentumScore ?? "--"})
+- **Agrégats** : CA ${kpi.revenue || "--"} | EBITDA ${kpi.ebitda || "--"} | FCF ${kpi.fcf || "--"} | Marge Op. ${kpi.operatingMargin || "--"}
+- **Bilan & Solidité** : Dette Nette ${kpi.netDebt || "--"} (D/EBITDA ${hs.debtEbitda || "--"}) | Piotroski ${hs.piotroskiScore ?? "--"}/9 | Altman Z ${hs.altmanZScore ?? "--"}
+- **Valorisation** : PER ${val.peRatio || "--"} | EV/EBITDA ${val.evEbitda || "--"} | P/FCF ${val.pFCF || "--"} | ROIC−WACC ${val.roicWacc || "--"}
+- **Cibles M&A / Consensus** : Bear ${mna.bearPrice || "--"} / Base ${mna.basePrice || "--"} / Bull ${mna.bullPrice || "--"} | Consensus : ${con.consensusRecommendation || "--"} (${con.targetPriceAvg || "--"})
+- **Lecture CT** : ${diag.stAnalysis || "--"}
+- **Thèse MT** : ${diag.mtAnalysis || "--"}
+- **Plan d'Exécution** : Entrée ${entry} € | Stop Loss ${sl} € | TP1 ${tp1} € | TP2 ${tp2} €`;
+            copyTextFallback(md);
+            showToast("Note de Comité Markdown copiée dans le presse-papiers.", "success");
+        }
 
-            document.getElementById("summaryModalContent").innerHTML = `
-                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 font-mono text-xs">
-                    <div class="p-3.5 rounded-xl bg-slate-950 border border-slate-800">
-                        <span class="text-[10px] text-slate-400 uppercase block">Score Global</span>
-                        <strong class="text-lg font-black text-sky-400">${escapeHTML(String(diag.overallScore ?? qvm.overallScore ?? "--"))} / 100</strong>
-                    </div>
-                    <div class="p-3.5 rounded-xl bg-slate-950 border border-slate-800">
-                        <span class="text-[10px] text-slate-400 uppercase block">Piotroski / Altman</span>
-                        <strong class="text-sm font-bold text-emerald-400">${escapeHTML(String(hs.piotroskiScore ?? "--"))}/9 • Z=${escapeHTML(String(hs.altmanZScore ?? "--"))}</strong>
-                    </div>
-                    <div class="p-3.5 rounded-xl bg-slate-950 border border-slate-800">
-                        <span class="text-[10px] text-slate-400 uppercase block">PER / EV-EBITDA</span>
-                        <strong class="text-sm font-bold text-white">${escapeHTML(val.peRatio || "--")} • ${escapeHTML(val.evEbitda || "--")}</strong>
-                    </div>
-                    <div class="p-3.5 rounded-xl bg-slate-950 border border-slate-800">
-                        <span class="text-[10px] text-slate-400 uppercase block">Consensus & Cible</span>
-                        <strong class="text-sm font-bold text-amber-300">${escapeHTML(con.consensusRecommendation || "--")} (${escapeHTML(con.targetPriceAvg || "--")})</strong>
-                    </div>
-                </div>
+        function copyTradeTweet() {
+            if (!currentReportData) return;
+            const info = currentReportData.companyInfo || {};
+            const diag = currentReportData.leonceDiagnostic || {};
+            const ticker = String(info.ticker || "ACTION").replace(/^TICKER\s*:\s*/i, "").trim().toUpperCase();
+            const name = String(info.name || "").trim();
+            const entry = document.getElementById("planEntryInput")?.value || "--";
+            const sl = document.getElementById("planStopLossInput")?.value || "--";
+            const tp1 = document.getElementById("planTP1Input")?.value || "--";
+            const tp2 = document.getElementById("planTP2Input")?.value || "--";
 
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-                    <div class="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-1.5">
-                        <div class="font-mono font-bold text-teal-400 uppercase">Diagnostic Court Terme</div>
-                        <p class="text-slate-300 leading-relaxed">${escapeHTML(diag.stAnalysis || "--")}</p>
-                    </div>
-                    <div class="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-1.5">
-                        <div class="font-mono font-bold text-sky-400 uppercase">Thèse Moyen Terme & Valorisation</div>
-                        <p class="text-slate-300 leading-relaxed">${escapeHTML(diag.mtAnalysis || "--")}</p>
-                        <div class="font-mono text-[11px] text-purple-300 pt-1">Fourchette M&A : Bear ${escapeHTML(mna.bearPrice || "--")} | Base ${escapeHTML(mna.basePrice || "--")} | Bull ${escapeHTML(mna.bullPrice || "--")}</div>
-                    </div>
-                </div>
+            const rawThesis = String(diag.mtAnalysis || info.summary || "Thèse fondamentale Euronext")
+                .replace(/\s+/g, " ")
+                .trim();
 
-                <div class="p-4 rounded-xl bg-slate-950 border border-emerald-500/30 font-mono text-xs flex flex-wrap items-center justify-between gap-3">
-                    <div><span class="text-slate-400 block text-[10px]">CAPITALISATION / DETTE</span><strong class="text-white">${escapeHTML(kpi.marketCap || "--")} / ${escapeHTML(kpi.netDebt || "--")}</strong></div>
-                    <div><span class="text-slate-400 block text-[10px]">ENTRÉE</span><strong class="text-sky-300">${escapeHTML(entry)} €</strong></div>
-                    <div><span class="text-slate-400 block text-[10px]">STOP LOSS</span><strong class="text-rose-400">${escapeHTML(sl)} €</strong></div>
-                    <div><span class="text-slate-400 block text-[10px]">OBJECTIFS TP1 / TP2</span><strong class="text-emerald-400">${escapeHTML(tp1)} € / ${escapeHTML(tp2)} €</strong></div>
-                </div>
-            `;
+            const prefix = `$${ticker} (${name})  Plan : Entrée ${entry}€ | SL ${sl}€ | TP1 ${tp1}€ | TP2 ${tp2}€ | (`;
+            const suffix = ")";
+            const maxThesisLen = Math.max(10, 270 - prefix.length - suffix.length);
+            const thesis = rawThesis.length > maxThesisLen
+                ? `${rawThesis.slice(0, Math.max(0, maxThesisLen - 3)).trim()}...`
+                : rawThesis;
 
-            document.getElementById("summaryModal").classList.remove("hidden");
+            const tweet = `${prefix}${thesis}${suffix}`.slice(0, 270);
+            copyTextFallback(tweet);
+            showToast(`Post PP (${tweet.length}/270 car.) copié.`, "success");
+        }
+
+        function copySummaryTextToClipboard() {
+            if (!currentReportData) return;
+            const info = currentReportData.companyInfo || {};
+            const kpi = currentReportData.financialKPIs || {};
+            const val = currentReportData.valuationMultiples || {};
+            const diag = currentReportData.leonceDiagnostic || {};
+            const mna = currentReportData.mnaPersona || {};
+            const entry = document.getElementById("planEntryInput")?.value || "--";
+            const sl = document.getElementById("planStopLossInput")?.value || "--";
+            const tp1 = document.getElementById("planTP1Input")?.value || "--";
+            const tp2 = document.getElementById("planTP2Input")?.value || "--";
+
+            const txt = `SYNTHÈSE 360° • ${info.name || ""} (${info.ticker || ""}) — Score ${diag.overallScore ?? "--"}/100
+Fondamentaux : CA ${kpi.revenue || "--"} | EBITDA ${kpi.ebitda || "--"} | FCF ${kpi.fcf || "--"} | Dette ${kpi.netDebt || "--"} | PER ${val.peRatio || "--"} | EV/EBITDA ${val.evEbitda || "--"}
+Valorisation M&A : Bear ${mna.bearPrice || "--"} | Base ${mna.basePrice || "--"} | Bull ${mna.bullPrice || "--"}
+CT : ${diag.stAnalysis || "--"}
+MT : ${diag.mtAnalysis || "--"}
+Plan : Entrée ${entry} € | SL ${sl} € | TP1 ${tp1} € | TP2 ${tp2} €`;
+            copyTextFallback(txt);
+            showToast("Synthèse 360° complète copiée dans le presse-papiers.", "success");
         }
 
         function closeSummaryModal() {
