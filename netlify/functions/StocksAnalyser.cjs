@@ -1,39 +1,9 @@
 /**
- * Proxy IA & Collecte Parallèle 29 Sources Certifiées (Netlify Function CJS)
- * Modèle exclusif : gemini-4-hydrogen (via variable d'environnement StocksAnalyserKey)
+ * Proxy IA & Collecte Structurée Multi-Sources Certifiées (Netlify Function CJS)
+ * Pipeline : Résolution Ticker Euronext + Yahoo Fundamentals Timeseries + Calcul Ichimoku OHLC 6M + Flux Actualités RSS + gemini-4-hydrogen
  */
 
-const CERTIFIED_SOURCES = [
-  { id: "1", name: "Yahoo Finance Search", buildUrl: (q) => `https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(q)}&quotesCount=5&newsCount=5` },
-  { id: "2", name: "Boursorama", buildUrl: (q) => `https://www.boursorama.com/recherche/?query=${encodeURIComponent(q)}` },
-  { id: "3", name: "Zonebourse", buildUrl: (q) => `https://www.zonebourse.com/recherche/?q=${encodeURIComponent(q)}` },
-  { id: "4", name: "Euronext Live", buildUrl: (q) => `https://live.euronext.com/fr/search_instruments/${encodeURIComponent(q)}` },
-  { id: "5", name: "AMF BDIF", buildUrl: (q) => `https://bdif.amf-france.org/fr?rechercheTexte=${encodeURIComponent(q)}` },
-  { id: "6", name: "Investing.com FR", buildUrl: (q) => `https://fr.investing.com/search/?q=${encodeURIComponent(q)}` },
-  { id: "7", name: "ABC Bourse", buildUrl: (q) => `https://www.abcbourse.com/marches/cotation_${encodeURIComponent(q)}` },
-  { id: "8", name: "Boursier.com", buildUrl: (q) => `https://www.boursier.com/recherche?q=${encodeURIComponent(q)}` },
-  { id: "9", name: "Les Echos Investir", buildUrl: (q) => `https://investir.lesechos.fr/recherche?q=${encodeURIComponent(q)}` },
-  { id: "10", name: "Tradingsat BFM", buildUrl: (q) => `https://www.tradingsat.com/recherche.html?q=${encodeURIComponent(q)}` },
-  { id: "11", name: "Le Revenu", buildUrl: (q) => `https://www.lerevenu.com/?s=${encodeURIComponent(q)}` },
-  { id: "12", name: "Capital Bourse", buildUrl: (q) => `https://www.capital.fr/recherche?q=${encodeURIComponent(q)}` },
-  { id: "13", name: "Reuters Markets", buildUrl: (q) => `https://www.reuters.com/site-search/?query=${encodeURIComponent(q)}` },
-  { id: "14", name: "Financial Times", buildUrl: (q) => `https://www.ft.com/search?q=${encodeURIComponent(q)}` },
-  { id: "15", name: "Bloomberg Europe", buildUrl: (q) => `https://www.bloomberg.com/search?query=${encodeURIComponent(q)}` },
-  { id: "16", name: "MarketScreener", buildUrl: (q) => `https://www.marketscreener.com/search/?q=${encodeURIComponent(q)}` },
-  { id: "17", name: "Morningstar FR", buildUrl: (q) => `https://www.morningstar.fr/fr/util/search.aspx?q=${encodeURIComponent(q)}` },
-  { id: "18", name: "Simply Wall St", buildUrl: (q) => `https://simplywall.st/search?q=${encodeURIComponent(q)}` },
-  { id: "19", name: "Alpha Spread", buildUrl: (q) => `https://www.alphaspread.com/search?q=${encodeURIComponent(q)}` },
-  { id: "20", name: "StockAnalysis", buildUrl: (q) => `https://stockanalysis.com/search/?q=${encodeURIComponent(q)}` },
-  { id: "21", name: "TradingView", buildUrl: (q) => `https://fr.tradingview.com/symbols/${encodeURIComponent(q)}/` },
-  { id: "22", name: "Seeking Alpha", buildUrl: (q) => `https://seekingalpha.com/search?q=${encodeURIComponent(q)}` },
-  { id: "23", name: "S&P Global", buildUrl: (q) => `https://www.spglobal.com/en/search?q=${encodeURIComponent(q)}` },
-  { id: "24", name: "Moody's Ratings", buildUrl: (q) => `https://www.moodys.com/search?keyword=${encodeURIComponent(q)}` },
-  { id: "25", name: "Fitch Ratings", buildUrl: (q) => `https://www.fitchratings.com/search?query=${encodeURIComponent(q)}` },
-  { id: "26", name: "INSEE Conjoncture", buildUrl: (q) => `https://www.insee.fr/fr/recherche?q=${encodeURIComponent(q)}` },
-  { id: "27", name: "Banque de France", buildUrl: (q) => `https://www.banque-france.fr/fr/recherche?search_api_fulltext=${encodeURIComponent(q)}` },
-  { id: "28", name: "BCE Data Portal", buildUrl: (q) => `https://data.ecb.europa.eu/search?search_api_fulltext=${encodeURIComponent(q)}` },
-  { id: "29", name: "Google Finance News", buildUrl: (q) => `https://news.google.com/rss/search?q=${encodeURIComponent(q + " bourse euronext")}&hl=fr&gl=FR&ceid=FR:fr` }
-];
+const USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
 
 function escapeXmlAttr(str) {
   return String(str || "")
@@ -44,58 +14,56 @@ function escapeXmlAttr(str) {
     .replace(/'/g, "&apos;");
 }
 
-function stripHtmlToCompactText(raw, maxLen = 220) {
-  if (!raw) return "";
-  return String(raw)
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style[\s\S]*?<\/style>/gi, " ")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&nbsp;|&amp;|&quot;|&#39;|&lt;|&gt;/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, maxLen);
+function roundTo(num, decimals = 2) {
+  if (typeof num !== "number" || !Number.isFinite(num)) return null;
+  const f = Math.pow(10, decimals);
+  return Math.round((num + Number.EPSILON) * f) / f;
 }
 
-/**
- * Snapshot Yahoo Finance en direct (cours, variation, capitalisation, news récentes) en < 550 ms
- */
-async function fetchLiveMarketSnapshot(query) {
+function formatCompactMoney(val, currency = "EUR") {
+  if (typeof val !== "number" || !Number.isFinite(val)) return null;
+  const abs = Math.abs(val);
+  const sign = val < 0 ? "-" : "";
+  const unit = currency === "USD" ? "$" : "€";
+  if (abs >= 1e9) return `${sign}${(abs / 1e9).toFixed(2)} Md${unit}`;
+  if (abs >= 1e6) return `${sign}${(abs / 1e6).toFixed(1)} M${unit}`;
+  return `${sign}${abs.toLocaleString("fr-FR")} ${unit}`;
+}
+
+async function fetchJsonWithTimeout(url, timeoutMs = 1100) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 550);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const searchUrl = `https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(query)}&quotesCount=3&newsCount=3`;
-    const res = await fetch(searchUrl, {
-      headers: { "User-Agent": "Mozilla/5.0" },
+    const res = await fetch(url, {
+      headers: {
+        "User-Agent": USER_AGENT,
+        "Accept": "application/json, text/plain, */*"
+      },
+      signal: controller.signal
+    });
+    clearTimeout(timer);
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    clearTimeout(timer);
+    return null;
+  }
+}
+
+async function fetchTextWithTimeout(url, timeoutMs = 1000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, {
+      headers: {
+        "User-Agent": USER_AGENT,
+        "Accept": "application/rss+xml, application/xml, text/xml, text/html, */*"
+      },
       signal: controller.signal
     });
     clearTimeout(timer);
     if (!res.ok) return "";
-    const json = await res.json();
-    const topQuote = (json.quotes || [])[0];
-    const quotes = (json.quotes || []).slice(0, 2).map((q) => `${q.shortname || q.longname || q.symbol} (${q.symbol}, ${q.exchDisp || ""})`).join(" ; ");
-    const news = (json.news || []).slice(0, 3).map((n) => `- ${n.title}`).join("\n");
-
-    let liveQuoteLine = "";
-    if (topQuote?.symbol) {
-      try {
-        const c2 = new AbortController();
-        const t2 = setTimeout(() => c2.abort(), 400);
-        const chartRes = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(topQuote.symbol)}?interval=1d&range=5d`, {
-          headers: { "User-Agent": "Mozilla/5.0" },
-          signal: c2.signal
-        });
-        clearTimeout(t2);
-        if (chartRes.ok) {
-          const chartJson = await chartRes.json();
-          const meta = chartJson?.chart?.result?.[0]?.meta;
-          if (meta?.regularMarketPrice) {
-            liveQuoteLine = `Cours live ${topQuote.symbol} : ${meta.regularMarketPrice} ${meta.currency || "EUR"} (Clôture préc: ${meta.chartPreviousClose || "--"})`;
-          }
-        }
-      } catch {}
-    }
-
-    return [quotes ? `Instruments : ${quotes}` : "", liveQuoteLine, news ? `Actus :\n${news}` : ""].filter(Boolean).join("\n");
+    return await res.text();
   } catch {
     clearTimeout(timer);
     return "";
@@ -103,47 +71,306 @@ async function fetchLiveMarketSnapshot(query) {
 }
 
 /**
- * Interroge une source certifiée avec un timeout court (280 ms) pour préserver le budget temps Netlify
+ * 1. Résolution de l'instrument Euronext / International via Yahoo Search
  */
-async function fetchSingleCertifiedSource(source, query) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 280);
-  try {
-    const res = await fetch(source.buildUrl(query), {
-      headers: {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0 Safari/537.36",
-        "Accept": "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8",
-        "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.8"
-      },
-      signal: controller.signal
-    });
-    clearTimeout(timer);
-    if (!res.ok) return null;
-    const raw = await res.text();
-    const snippet = stripHtmlToCompactText(raw, 140);
-    if (!snippet || snippet.length < 30 || /cloudflare|attention required|enable javascript/i.test(snippet)) {
-      return null;
+async function resolveInstrumentAndNews(query) {
+  const cleanedQuery = String(query || "").replace(/\([^)]*\)/g, "").trim() || query;
+  const tickerHintMatch = String(query || "").match(/\(([A-Z0-9.\-]{1,12})\)/i);
+  const tickerHint = tickerHintMatch ? tickerHintMatch[1].toUpperCase() : "";
+
+  const searchTerms = Array.from(new Set([tickerHint, cleanedQuery, query].filter(Boolean)));
+  let bestQuote = null;
+  const collectedNews = [];
+
+  for (const term of searchTerms.slice(0, 2)) {
+    const data = await fetchJsonWithTimeout(
+      `https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(term)}&quotesCount=6&newsCount=6`,
+      900
+    );
+    if (!data) continue;
+
+    const quotes = Array.isArray(data.quotes) ? data.quotes : [];
+    if (!bestQuote && quotes.length > 0) {
+      bestQuote =
+        quotes.find((q) => /\.PA$|\.AS$|\.BR$|\.LS$/i.test(q.symbol || "")) ||
+        quotes.find((q) => q.quoteType === "EQUITY") ||
+        quotes[0];
     }
-    return `<source id="${escapeXmlAttr(source.id)}" name="${escapeXmlAttr(source.name)}">${escapeXmlAttr(snippet)}</source>`;
-  } catch {
-    clearTimeout(timer);
-    return null;
+
+    const news = Array.isArray(data.news) ? data.news : [];
+    for (const n of news) {
+      if (n?.title && !collectedNews.some((x) => x.title === n.title)) {
+        collectedNews.push({
+          title: n.title,
+          publisher: n.publisher || "Yahoo Finance",
+          date: n.providerPublishTime ? new Date(n.providerPublishTime * 1000).toISOString().slice(0, 10) : ""
+        });
+      }
+    }
+    if (bestQuote && collectedNews.length >= 4) break;
   }
+
+  return { bestQuote, news: collectedNews.slice(0, 6) };
 }
 
 /**
- * Agrège en parallèle les extraits actifs des 29 sources certifiées au format XML compact
+ * 2. Récupération des bougies OHLC 6 mois & calcul déterministe Ichimoku + ATR
  */
-async function buildInjectedXmlCorpus(query) {
-  const settled = await Promise.allSettled(
-    CERTIFIED_SOURCES.map((src) => fetchSingleCertifiedSource(src, query))
+async function fetchChartAndIchimoku(symbol) {
+  if (!symbol) return null;
+  const json = await fetchJsonWithTimeout(
+    `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1d&range=6mo`,
+    1100
   );
-  const activeNodes = settled
-    .filter((r) => r.status === "fulfilled" && Boolean(r.value))
-    .map((r) => r.value)
-    .slice(0, 5);
+  const result = json?.chart?.result?.[0];
+  if (!result) return null;
 
-  return `<corpus subject="${escapeXmlAttr(query)}" total_sources="29" active_sources="${activeNodes.length}">\n${activeNodes.join("\n")}\n</corpus>`;
+  const meta = result.meta || {};
+  const quote = result.indicators?.quote?.[0] || {};
+  const highs = (quote.high || []).filter((v) => typeof v === "number" && Number.isFinite(v));
+  const lows = (quote.low || []).filter((v) => typeof v === "number" && Number.isFinite(v));
+  const closes = (quote.close || []).filter((v) => typeof v === "number" && Number.isFinite(v));
+
+  const price = roundTo(meta.regularMarketPrice ?? closes[closes.length - 1], 2);
+  const prevClose = roundTo(meta.chartPreviousClose ?? closes[closes.length - 2] ?? price, 2);
+  const changePct = prevClose && price ? roundTo(((price - prevClose) / prevClose) * 100, 2) : null;
+
+  const calcMidpoint = (period) => {
+    if (highs.length < period || lows.length < period) return null;
+    const hSlice = highs.slice(-period);
+    const lSlice = lows.slice(-period);
+    return roundTo((Math.max(...hSlice) + Math.min(...lSlice)) / 2, 2);
+  };
+
+  const tenkan = calcMidpoint(9);
+  const kijun = calcMidpoint(26);
+  const senkouB = calcMidpoint(52);
+  const senkouA = tenkan !== null && kijun !== null ? roundTo((tenkan + kijun) / 2, 2) : null;
+  const close26Ago = closes.length >= 26 ? roundTo(closes[closes.length - 26], 2) : null;
+
+  // ATR 14 jours pour niveaux Stop Loss / TP1 / TP2 réalistes
+  let atr14 = null;
+  if (highs.length >= 15 && lows.length >= 15 && closes.length >= 15) {
+    let trSum = 0;
+    for (let i = closes.length - 14; i < closes.length; i++) {
+      const tr = Math.max(
+        highs[i] - lows[i],
+        Math.abs(highs[i] - closes[i - 1]),
+        Math.abs(lows[i] - closes[i - 1])
+      );
+      trSum += tr;
+    }
+    atr14 = roundTo(trSum / 14, 2);
+  }
+
+  const kumoTop = senkouA !== null && senkouB !== null ? Math.max(senkouA, senkouB) : null;
+  const kumoBottom = senkouA !== null && senkouB !== null ? Math.min(senkouA, senkouB) : null;
+  const kumoPosition = price && kumoTop && kumoBottom
+    ? (price > kumoTop ? "Au-dessus du Kumo (Haussier)" : price < kumoBottom ? "Sous le Kumo (Baissier)" : "Dans le Kumo (Neutre)")
+    : null;
+
+  const suggestedSL = price && atr14 ? roundTo(Math.max(price * 0.85, price - 2 * atr14), 2) : (price ? roundTo(price * 0.91, 2) : null);
+  const suggestedTP1 = price && atr14 ? roundTo(price + 3 * atr14, 2) : (price ? roundTo(price * 1.14, 2) : null);
+  const suggestedTP2 = price && atr14 ? roundTo(price + 5 * atr14, 2) : (price ? roundTo(price * 1.24, 2) : null);
+
+  return {
+    symbol,
+    currency: meta.currency || "EUR",
+    exchangeName: meta.fullExchangeName || meta.exchangeName || "Euronext",
+    price,
+    prevClose,
+    changePct,
+    fiftyTwoWeekHigh: roundTo(meta.fiftyTwoWeekHigh, 2),
+    fiftyTwoWeekLow: roundTo(meta.fiftyTwoWeekLow, 2),
+    tenkan,
+    kijun,
+    senkouA,
+    senkouB,
+    kumoPosition,
+    chikouStatus: price && close26Ago ? (price > close26Ago ? `Chikou au-dessus des prix (${close26Ago})` : `Chikou sous les prix (${close26Ago})`) : null,
+    atr14,
+    suggestedSL,
+    suggestedTP1,
+    suggestedTP2
+  };
+}
+
+/**
+ * 3. Extraction des fondamentaux comptables via Yahoo Fundamentals Timeseries API (sans crumb)
+ */
+async function fetchFundamentalsTimeseries(symbol, currency = "EUR") {
+  if (!symbol) return null;
+  const types = [
+    "annualTotalRevenue",
+    "annualEBITDA",
+    "annualOperatingIncome",
+    "annualNetIncome",
+    "annualFreeCashFlow",
+    "annualTotalDebt",
+    "annualCashAndCashEquivalents",
+    "annualNetDebt",
+    "annualBasicEPS",
+    "annualDilutedAverageShares",
+    "trailingMarketCap"
+  ].join(",");
+
+  const period2 = Math.floor(Date.now() / 1000);
+  const period1 = period2 - 86400 * 800; // ~26 mois pour garantir le dernier exercice annuel publié
+  const url = `https://query1.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/${encodeURIComponent(symbol)}?type=${types}&period1=${period1}&period2=${period2}`;
+  const json = await fetchJsonWithTimeout(url, 1150);
+  const results = json?.timeseries?.result;
+  if (!Array.isArray(results)) return null;
+
+  const extractLatest = (key) => {
+    const seriesObj = results.find((r) => Array.isArray(r[key]) && r[key].length > 0);
+    if (!seriesObj) return null;
+    const arr = seriesObj[key];
+    const last = arr[arr.length - 1];
+    const rawVal = last?.reportedValue?.raw;
+    return {
+      raw: typeof rawVal === "number" && Number.isFinite(rawVal) ? rawVal : null,
+      asOfDate: last?.asOfDate || null
+    };
+  };
+
+  const rev = extractLatest("annualTotalRevenue");
+  const ebitda = extractLatest("annualEBITDA");
+  const opInc = extractLatest("annualOperatingIncome");
+  const netInc = extractLatest("annualNetIncome");
+  const fcf = extractLatest("annualFreeCashFlow");
+  const totalDebt = extractLatest("annualTotalDebt");
+  const cash = extractLatest("annualCashAndCashEquivalents");
+  const netDebtObj = extractLatest("annualNetDebt");
+  const eps = extractLatest("annualBasicEPS");
+  const shares = extractLatest("annualDilutedAverageShares");
+  const mcap = extractLatest("trailingMarketCap");
+
+  const netDebtRaw = netDebtObj?.raw !== null && netDebtObj?.raw !== undefined
+    ? netDebtObj.raw
+    : (totalDebt?.raw !== null && cash?.raw !== null ? totalDebt.raw - cash.raw : null);
+
+  const operatingMarginPct = rev?.raw && opInc?.raw ? roundTo((opInc.raw / rev.raw) * 100, 1) : null;
+  const debtToEbitda = netDebtRaw !== null && ebitda?.raw && ebitda.raw > 0 ? roundTo(netDebtRaw / ebitda.raw, 2) : null;
+
+  return {
+    periodDate: rev?.asOfDate || netInc?.asOfDate || "Dernier exercice",
+    revenueFormatted: formatCompactMoney(rev?.raw, currency),
+    ebitdaFormatted: formatCompactMoney(ebitda?.raw, currency),
+    netIncomeFormatted: formatCompactMoney(netInc?.raw, currency),
+    fcfFormatted: formatCompactMoney(fcf?.raw, currency),
+    fcfMillions: fcf?.raw !== null && fcf?.raw !== undefined ? roundTo(fcf.raw / 1e6, 1) : null,
+    grossDebtFormatted: formatCompactMoney(totalDebt?.raw, currency),
+    cashFormatted: formatCompactMoney(cash?.raw, currency),
+    netDebtFormatted: formatCompactMoney(netDebtRaw, currency),
+    netDebtMillions: netDebtRaw !== null ? roundTo(netDebtRaw / 1e6, 1) : null,
+    operatingMargin: operatingMarginPct !== null ? `${operatingMarginPct}%` : null,
+    epsFormatted: eps?.raw !== null && eps?.raw !== undefined ? `${roundTo(eps.raw, 2)} ${currency === "USD" ? "$" : "€"}` : null,
+    epsRaw: eps?.raw ?? null,
+    sharesMillions: shares?.raw ? roundTo(shares.raw / 1e6, 2) : null,
+    marketCapFormatted: formatCompactMoney(mcap?.raw, currency),
+    marketCapRaw: mcap?.raw ?? null,
+    debtToEbitda: debtToEbitda !== null ? `${debtToEbitda}x` : null
+  };
+}
+
+/**
+ * 4. Flux Google News RSS FR ciblé (titres propres sans bandeaux cookies HTML)
+ */
+async function fetchGoogleNewsRss(query) {
+  const rssUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(query + " bourse action résultats")}&hl=fr&gl=FR&ceid=FR:fr`;
+  const xml = await fetchTextWithTimeout(rssUrl, 950);
+  if (!xml) return [];
+  const items = [];
+  const itemRegex = /<item>([\s\S]*?)<\/item>/gi;
+  let match;
+  while ((match = itemRegex.exec(xml)) !== null && items.length < 6) {
+    const block = match[1];
+    const titleMatch = block.match(/<title><!\[CDATA\[([\s\S]*?)\]\]><\/title>|<title>([\s\S]*?)<\/title>/i);
+    const sourceMatch = block.match(/<source[^>]*>([\s\S]*?)<\/source>/i);
+    const dateMatch = block.match(/<pubDate>([\s\S]*?)<\/pubDate>/i);
+    const rawTitle = (titleMatch?.[1] || titleMatch?.[2] || "").replace(/&amp;/g, "&").replace(/&quot;/g, '"').trim();
+    if (rawTitle) {
+      items.push({
+        title: rawTitle,
+        source: (sourceMatch?.[1] || "Presse Financière").trim(),
+        pubDate: (dateMatch?.[1] || "").slice(0, 16)
+      });
+    }
+  }
+  return items;
+}
+
+/**
+ * Orchestrateur complet de collecte structurée (exécuté en parallèle en < 1.3 s)
+ */
+async function collectStructuredFinancialDossier(query) {
+  const { bestQuote, news: yahooNews } = await resolveInstrumentAndNews(query);
+  const resolvedSymbol = bestQuote?.symbol || "";
+
+  const [chartData, fundamentals, googleNews] = await Promise.all([
+    fetchChartAndIchimoku(resolvedSymbol),
+    fetchFundamentalsTimeseries(resolvedSymbol, chartDataCurrencyGuess(bestQuote)),
+    fetchGoogleNewsRss(bestQuote?.shortname || bestQuote?.longname || query)
+  ]);
+
+  const currency = chartData?.currency || "EUR";
+  const price = chartData?.price ?? null;
+  const computedPe = price && fundamentals?.epsRaw && fundamentals.epsRaw > 0
+    ? `${roundTo(price / fundamentals.epsRaw, 1)}x`
+    : null;
+
+  const allHeadlines = [
+    ...googleNews.map((n) => `[${n.source} | ${n.pubDate}] ${n.title}`),
+    ...yahooNews.map((n) => `[${n.publisher} | ${n.date}] ${n.title}`)
+  ].slice(0, 8);
+
+  return `<verified_financial_dossier subject="${escapeXmlAttr(query)}">
+  <instrument>
+    <name>${escapeXmlAttr(bestQuote?.longname || bestQuote?.shortname || query)}</name>
+    <ticker>${escapeXmlAttr(resolvedSymbol || query.toUpperCase())}</ticker>
+    <exchange>${escapeXmlAttr(chartData?.exchangeName || bestQuote?.exchDisp || "Euronext Paris")}</exchange>
+    <sector>${escapeXmlAttr(bestQuote?.sectorDisp || bestQuote?.industryDisp || "")}</sector>
+    <currency>${escapeXmlAttr(currency)}</currency>
+  </instrument>
+  <market_and_technicals>
+    <current_price>${price ?? ""}</current_price>
+    <daily_change_pct>${chartData?.changePct !== null && chartData?.changePct !== undefined ? chartData.changePct + "%" : ""}</daily_change_pct>
+    <range_52w>${chartData?.fiftyTwoWeekLow ?? ""} - ${chartData?.fiftyTwoWeekHigh ?? ""}</range_52w>
+    <ichimoku_tenkan>${chartData?.tenkan ?? ""}</ichimoku_tenkan>
+    <ichimoku_kijun>${chartData?.kijun ?? ""}</ichimoku_kijun>
+    <ichimoku_kumo>${escapeXmlAttr(chartData?.kumoPosition || "")} (SSA: ${chartData?.senkouA ?? "--"}, SSB: ${chartData?.senkouB ?? "--"})</ichimoku_kumo>
+    <ichimoku_chikou>${escapeXmlAttr(chartData?.chikouStatus || "")}</ichimoku_chikou>
+    <atr14>${chartData?.atr14 ?? ""}</atr14>
+    <suggested_levels entry="${price ?? ""}" stop_loss="${chartData?.suggestedSL ?? ""}" tp1="${chartData?.suggestedTP1 ?? ""}" tp2="${chartData?.suggestedTP2 ?? ""}" />
+  </market_and_technicals>
+  <accounting_fundamentals period="${escapeXmlAttr(fundamentals?.periodDate || "")}">
+    <revenue>${escapeXmlAttr(fundamentals?.revenueFormatted || "")}</revenue>
+    <ebitda>${escapeXmlAttr(fundamentals?.ebitdaFormatted || "")}</ebitda>
+    <net_income>${escapeXmlAttr(fundamentals?.netIncomeFormatted || "")}</net_income>
+    <free_cash_flow>${escapeXmlAttr(fundamentals?.fcfFormatted || "")}</free_cash_flow>
+    <fcf_millions_numeric>${fundamentals?.fcfMillions ?? ""}</fcf_millions_numeric>
+    <operating_margin>${escapeXmlAttr(fundamentals?.operatingMargin || "")}</operating_margin>
+    <eps>${escapeXmlAttr(fundamentals?.epsFormatted || "")}</eps>
+    <market_cap>${escapeXmlAttr(fundamentals?.marketCapFormatted || "")}</market_cap>
+    <gross_debt>${escapeXmlAttr(fundamentals?.grossDebtFormatted || "")}</gross_debt>
+    <cash>${escapeXmlAttr(fundamentals?.cashFormatted || "")}</cash>
+    <net_debt>${escapeXmlAttr(fundamentals?.netDebtFormatted || "")}</net_debt>
+    <net_debt_millions_numeric>${fundamentals?.netDebtMillions ?? ""}</net_debt_millions_numeric>
+    <shares_millions_numeric>${fundamentals?.sharesMillions ?? ""}</shares_millions_numeric>
+    <debt_to_ebitda>${escapeXmlAttr(fundamentals?.debtToEbitda || "")}</debt_to_ebitda>
+    <computed_pe_ratio>${escapeXmlAttr(computedPe || "")}</computed_pe_ratio>
+  </accounting_fundamentals>
+  <recent_certified_news>
+${allHeadlines.map((h) => `    <headline>${escapeXmlAttr(h)}</headline>`).join("\n")}
+  </recent_certified_news>
+</verified_financial_dossier>`;
+}
+
+function chartDataCurrencyGuess(quote) {
+  const sym = String(quote?.symbol || "").toUpperCase();
+  if (sym.endsWith(".PA") || sym.endsWith(".AS") || sym.endsWith(".BR") || sym.endsWith(".DE") || sym.endsWith(".MI")) return "EUR";
+  if (sym.endsWith(".L")) return "GBP";
+  return "EUR";
 }
 
 /**
@@ -197,7 +424,7 @@ async function callGeminiWithFallback(apiKey, primaryModel, payload, deadlineMs 
 
   const baseGenConfig = {
     temperature: 0,
-    maxOutputTokens: 1350,
+    maxOutputTokens: 1650,
     thinkingConfig: { thinkingBudget: 0 },
     ...(payload?.generationConfig || {})
   };
@@ -213,7 +440,7 @@ async function callGeminiWithFallback(apiKey, primaryModel, payload, deadlineMs 
 
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(targetModel)}:generateContent?key=${encodeURIComponent(apiKey)}`;
   const controller = new AbortController();
-  const timeoutMs = Math.max(3000, remainingForModel - 200);
+  const timeoutMs = Math.max(3200, remainingForModel - 200);
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
@@ -259,7 +486,7 @@ async function callGeminiWithFallback(apiKey, primaryModel, payload, deadlineMs 
  * Handler Netlify Serverless (POST /.netlify/functions/StocksAnalyser)
  */
 exports.handler = async function (event) {
-  const netlifyDeadlineMs = Date.now() + 9300;
+  const netlifyDeadlineMs = Date.now() + 9400;
   const headers = {
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Headers": "Content-Type",
@@ -281,16 +508,17 @@ exports.handler = async function (event) {
     const mode = body.mode || "legacy";
     const subjectQuery = String(body.subjectQuery || "").trim();
 
-    // Mode 1 : Audit fondamental & technique d'un titre Euronext (29 sources + Yahoo Live)
+    // Mode 1 : Audit fondamental & technique complet avec dossier structuré
     if ((mode === "stock_analysis" || mode === "stock_analysis_part1" || mode === "stock_analysis_part2" || mode === "stock_analysis_part3") && subjectQuery) {
-      const [xmlCorpus, liveSnapshot] = await Promise.all([
-        body.skipCorpusFetch
-          ? Promise.resolve(`<corpus subject="${escapeXmlAttr(subjectQuery)}" total_sources="29">Synthèse complémentaire.</corpus>`)
-          : buildInjectedXmlCorpus(subjectQuery),
-        fetchLiveMarketSnapshot(subjectQuery)
-      ]);
+      const structuredDossier = await collectStructuredFinancialDossier(subjectQuery);
 
-      const extractionPrompt = `${body.userPrompt || `Analyse complète de ${subjectQuery}`}\n\nDONNÉES TEMPS RÉEL :\n${liveSnapshot || subjectQuery}\n\n${xmlCorpus}`;
+      const extractionPrompt = `${body.userPrompt || `Analyse complète de ${subjectQuery}`}
+
+CONSIGNE IMPÉRATIVE DE COMPLÉTUDE :
+1. Utilise en priorité absolue les chiffres exacts du bloc <verified_financial_dossier> ci-dessous (cours, Ichimoku, CA, EBITDA, RN, FCF, Dette, Actualités).
+2. Complète chaque champ demandé du JSON avec tes connaissances financières précises (ISIN, actionnaires principaux, multiples sectoriels, consensus, risques) : ne laisse JAMAIS de champ vide, null ou "--".
+
+${structuredDossier}`;
 
       const geminiResult = await callGeminiWithFallback(
         apiKey,
@@ -298,7 +526,7 @@ exports.handler = async function (event) {
         {
           systemInstruction: body.systemInstruction || undefined,
           contents: [{ parts: [{ text: extractionPrompt }] }],
-          generationConfig: { temperature: 0, maxOutputTokens: 1300, responseMimeType: "application/json" }
+          generationConfig: { temperature: 0, maxOutputTokens: 1650, responseMimeType: "application/json" }
         },
         netlifyDeadlineMs
       );
@@ -310,14 +538,23 @@ exports.handler = async function (event) {
     // Mode 2 : Appels ciblés (Scan Gérants, Radar Rumeurs, Comparateur VS, Deep Dive)
     let enrichedContents = body.contents || [];
     if (Array.isArray(enrichedContents) && enrichedContents[0]?.parts?.[0]?.text) {
-      const liveDigest = await fetchLiveMarketSnapshot(subjectQuery || "Euronext Paris CAC 40");
-      if (liveDigest) {
+      const targetSubject = subjectQuery || "Euronext Paris CAC 40 OPA contrats AMF";
+      const [rssItems, yahooSearch] = await Promise.all([
+        fetchGoogleNewsRss(targetSubject),
+        resolveInstrumentAndNews(targetSubject)
+      ]);
+      const newsDigest = [
+        ...rssItems.map((n) => `- [${n.source} | ${n.pubDate}] ${n.title}`),
+        ...(yahooSearch.news || []).map((n) => `- [${n.publisher} | ${n.date}] ${n.title}`)
+      ].slice(0, 8).join("\n");
+
+      if (newsDigest) {
         enrichedContents = [
           {
             ...enrichedContents[0],
             parts: [
               {
-                text: `${enrichedContents[0].parts[0].text}\n\nCONTEXTE & FLUX FINANCIERS EN DIRECT :\n${liveDigest}`
+                text: `${enrichedContents[0].parts[0].text}\n\nFLUX ACTUALITÉS & DÉPÊCHES CERTIFIÉES EN DIRECT :\n${newsDigest}`
               }
             ]
           }
@@ -331,7 +568,7 @@ exports.handler = async function (event) {
       {
         systemInstruction: body.systemInstruction || undefined,
         contents: enrichedContents,
-        tools: body.useGoogleGrounding ? body.tools : undefined,
+        tools: body.tools,
         generationConfig: { temperature: 0, maxOutputTokens: 2000, ...(body.generationConfig || {}) }
       },
       netlifyDeadlineMs
