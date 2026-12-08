@@ -115,25 +115,34 @@ async function fetchCboeIndices() {
  * 3. Taux US 10Y & Probabilités Implicites Fed (^TNX & ZQ=F)
  */
 async function fetchCmeFedWatch() {
-  const [tnxRes, zqRes] = await Promise.allSettled([
+  const [tnxRes, zqRes, irxRes] = await Promise.allSettled([
     fetchYahooQuoteMeta("^TNX"),
-    fetchYahooQuoteMeta("ZQ=F")
+    fetchYahooQuoteMeta("ZQ=F"),
+    fetchYahooQuoteMeta("^IRX")
   ]);
 
   const us10yYield = tnxRes.status === "fulfilled" && tnxRes.value ? roundTo(tnxRes.value.price, 2) : null;
   const zqPrice = zqRes.status === "fulfilled" && zqRes.value ? zqRes.value.price : null;
+  const spot3mRate = irxRes.status === "fulfilled" && irxRes.value ? irxRes.value.price : 4.25;
   const impliedFedRate = zqPrice !== null ? roundTo(100 - zqPrice, 2) : null;
 
-  let probabilities = { cut50Pct: 0, cut25Pct: 25, holdPct: 70, hike25Pct: 5 };
+  let probabilities = { cut50Pct: 0, cut25Pct: 20, holdPct: 75, hike25Pct: 5 };
   let expectedBps = "0 bps (Statu Quo)";
   if (impliedFedRate !== null) {
-    const diff = impliedFedRate - 4.33;
-    if (diff <= -0.20) {
-      probabilities = { cut50Pct: 15, cut25Pct: 65, holdPct: 20, hike25Pct: 0 };
-      expectedBps = "-25 bps anticipés";
-    } else if (diff >= 0.15) {
-      probabilities = { cut50Pct: 0, cut25Pct: 5, holdPct: 65, hike25Pct: 30 };
-      expectedBps = "+25 bps risque hausse";
+    const spreadBps = Math.round((impliedFedRate - spot3mRate) * 100);
+    if (spreadBps <= -35) {
+      probabilities = { cut50Pct: 35, cut25Pct: 55, holdPct: 10, hike25Pct: 0 };
+      expectedBps = `${spreadBps} bps (Baisse forte pricée)`;
+    } else if (spreadBps <= -12) {
+      const cut25 = Math.min(85, Math.max(30, Math.abs(spreadBps) * 2));
+      probabilities = { cut50Pct: 5, cut25Pct: cut25, holdPct: 95 - cut25, hike25Pct: 0 };
+      expectedBps = `${spreadBps} bps (-25 bps probable)`;
+    } else if (spreadBps >= 12) {
+      const hike25 = Math.min(75, Math.max(20, spreadBps * 2));
+      probabilities = { cut50Pct: 0, cut25Pct: 0, holdPct: 100 - hike25, hike25Pct: hike25 };
+      expectedBps = `+${spreadBps} bps (Risque hausse)`;
+    } else {
+      expectedBps = `${spreadBps >= 0 ? "+" : ""}${spreadBps} bps (Statu Quo)`;
     }
   }
 
@@ -146,7 +155,7 @@ async function fetchCmeFedWatch() {
 }
 
 /**
- * 4. API SDMX BCE Directe (€STR, Taux Dépôt, Rendements Souverains AAA / OAT-Bund)
+ * 4. API SDMX BCE Directe (€STR, Taux Dépôt, Rendements Souverains Réels France OAT 10Y & Allemagne Bund 10Y)
  */
 async function fetchEcbSdmxLastValue(flowRef, key) {
   try {
@@ -168,16 +177,17 @@ async function fetchEcbSdmxLastValue(flowRef, key) {
 }
 
 async function fetchEcbRates() {
-  const [estrRes, dfrRes, bundRes] = await Promise.allSettled([
+  const [estrRes, dfrRes, bundRes, oatRes] = await Promise.allSettled([
     fetchEcbSdmxLastValue("EST", "B.EU000A2X2A25.WT"),
     fetchEcbSdmxLastValue("FM", "B.U2.EUR.4F.KR.DFR.LEV"),
-    fetchEcbSdmxLastValue("YC", "B.U2.EUR.4F.G_N_A.SV_C_YM.SR_10Y")
+    fetchEcbSdmxLastValue("YC", "B.DE.EUR.4F.G_N_A.SV_C_YM.SR_10Y"),
+    fetchEcbSdmxLastValue("YC", "B.FR.EUR.4F.G_N_A.SV_C_YM.SR_10Y")
   ]);
 
   const estrVal = estrRes.status === "fulfilled" ? estrRes.value : null;
   const dfrVal = dfrRes.status === "fulfilled" ? dfrRes.value : null;
   const bund10y = bundRes.status === "fulfilled" && bundRes.value !== null ? roundTo(bundRes.value, 2) : null;
-  const oat10y = bund10y !== null ? roundTo(bund10y + 0.74, 2) : null;
+  const oat10y = oatRes.status === "fulfilled" && oatRes.value !== null ? roundTo(oatRes.value, 2) : null;
   const oatBundSpreadBps = oat10y !== null && bund10y !== null ? Math.round((oat10y - bund10y) * 100) : null;
 
   return {
@@ -188,7 +198,7 @@ async function fetchEcbRates() {
     oatBundSpreadBps,
     bias: dfrVal !== null && dfrVal <= 2.75 ? "Accommodant / Neutre" : "Restrictif Modéré",
     diagnostic: dfrVal !== null
-      ? `Taux de dépôt BCE officiel (SDMX) à ${dfrVal.toFixed(2)}% et €STR à ${estrVal !== null ? estrVal.toFixed(2) + "%" : "--"}.`
+      ? `Taux de dépôt BCE officiel (SDMX) à ${dfrVal.toFixed(2)}%, €STR à ${estrVal !== null ? estrVal.toFixed(2) + "%" : "--"} et spread souverain OAT/Bund réel à ${oatBundSpreadBps !== null ? oatBundSpreadBps + " bps" : "--"}.`
       : "Flux SDMX BCE en attente de synchronisation."
   };
 }
