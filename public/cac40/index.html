@@ -2566,50 +2566,47 @@ RÈGLE ABSOLUE : Remplis TOUS les champs JSON demandés avec des valeurs précis
             if (typeof bce.oat10y === "number") document.getElementById("inputOatRate").value = bce.oat10y.toFixed(2);
             if (typeof bce.bund10y === "number") document.getElementById("inputBundRate").value = bce.bund10y.toFixed(2);
 
-            document.getElementById("fciVal").innerText = credit.fciLabel || "--";
-            document.getElementById("itraxxVal").innerText = credit.creditSpreadLabel || "--";
-            document.getElementById("bceLiquidityVal").innerText = credit.eurUsdLabel || "--";
-            document.getElementById("fciStatusBadge").innerText = credit.statusBadge || "--";
-            document.getElementById("fciAnalysisText").innerText = credit.diagnostic || "--";
-            document.getElementById("snapItraxxVal").innerText = credit.creditSpreadLabel || "--";
-
-            document.getElementById("cesiEurVal").innerText = macro.cacPerfLabel || "--";
-            document.getElementById("cesiUsVal").innerText = macro.sp500PerfLabel || "--";
-            document.getElementById("pmiEurVal").innerText = macro.stoxxPerfLabel || "--";
-            document.getElementById("cesiStatusBadge").innerText = macro.statusBadge || "--";
-            document.getElementById("cesiAnalysisText").innerText = macro.diagnostic || "--";
-            document.getElementById("snapCesiVal").innerText = macro.cacPerfLabel ? `CAC ${macro.cacPerfLabel}` : "--";
-
-            document.getElementById("ratioCyclDefVal").innerText = sector.ratioCacStoxx || "--";
-            document.getElementById("cacBreadthVal").innerText = sector.cacLevelLabel || "--";
-            document.getElementById("betaMultiplierVal").innerText = sector.betaMultiplier || "--";
-            document.getElementById("sectorRotationBadge").innerText = sector.regimeBadge || "--";
-            document.getElementById("sectorDirectivesText").innerText = data.aiSynthesis?.allocationDirective || sector.diagnostic || "--";
-
-            calculatePrecisionSpread();
+            if (typeof bce.oat10y === "number") {
+                document.getElementById("oat10yVal").innerText = `${bce.oat10y.toFixed(2)}%`;
+            } else {
+                document.getElementById("oat10yVal").innerText = "--";
+            }
+            if (typeof bce.bund10y === "number") {
+                document.getElementById("bund10yVal").innerText = `${bce.bund10y.toFixed(2)}%`;
+            } else {
+                document.getElementById("bund10yVal").innerText = "--";
+            }
+            calculatePrecisionSpread(0);
         }
 
         function calculatePrecisionSpread(stressDelta = 0) {
-            const oat = parseFloat(document.getElementById("inputOatRate").value) || 3.25;
-            const bund = parseFloat(document.getElementById("inputBundRate").value) || 2.50;
-            const spreadBps = Math.round((oat - bund) * 100);
+            const oatVal = parseFloat(document.getElementById("inputOatRate")?.value);
+            const bundVal = parseFloat(document.getElementById("inputBundRate")?.value);
+            const spreadBps = Number.isFinite(oatVal) && Number.isFinite(bundVal)
+                ? Math.round((oatVal - bundVal) * 100)
+                : 0;
 
-            document.getElementById("oat10yVal").innerText = `${oat.toFixed(2)}%`;
-            document.getElementById("bund10yVal").innerText = `${bund.toFixed(2)}%`;
-            document.getElementById("oatBundSpreadVal").innerText = `${spreadBps} bps`;
-            document.getElementById("computedSpreadBps").innerText = `${spreadBps} bps`;
-            document.getElementById("snapOatBundVal").innerText = `${spreadBps} bps`;
+            const spreadText = Number.isFinite(oatVal) && Number.isFinite(bundVal) ? `${spreadBps} bps` : "--";
+            const oatBundSpreadEl = document.getElementById("oatBundSpreadVal");
+            const computedEl = document.getElementById("computedSpreadBps");
+            const snapEl = document.getElementById("snapOatBundVal");
+            const badgeEl = document.getElementById("oatBundStatusBadge");
 
-            const badge = document.getElementById("oatBundStatusBadge");
-            if (spreadBps >= 85) {
-                badge.className = "px-2 py-0.5 rounded text-[9px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30";
-                badge.innerText = "Tension Souveraine";
-            } else if (spreadBps >= 65) {
-                badge.className = "px-2 py-0.5 rounded text-[9px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30";
-                badge.innerText = "Vigilance Spread";
-            } else {
-                badge.className = "px-2 py-0.5 rounded text-[9px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30";
-                badge.innerText = "Spread Apaisé";
+            if (oatBundSpreadEl) oatBundSpreadEl.innerText = spreadText;
+            if (computedEl) computedEl.innerText = spreadText;
+            if (snapEl) snapEl.innerText = spreadText;
+
+            if (badgeEl) {
+                if (spreadBps >= 85) {
+                    badgeEl.className = "px-2 py-0.5 rounded text-[9px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/40";
+                    badgeEl.innerText = "Tension Souveraine";
+                } else if (spreadBps >= 60) {
+                    badgeEl.className = "px-2 py-0.5 rounded text-[9px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40";
+                    badgeEl.innerText = "Vigilance Spread";
+                } else {
+                    badgeEl.className = "px-2 py-0.5 rounded text-[9px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40";
+                    badgeEl.innerText = "Spread Apaisé";
+                }
             }
 
             const fg = Number(latestMarketData?.cnnFearAndGreed?.value) || 50;
