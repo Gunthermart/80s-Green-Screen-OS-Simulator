@@ -122,6 +122,47 @@ function chartDataCurrencyGuess(quote) {
 }
 
 /**
+ * 1. Résolution du ticker Euronext / Europe & actualités Yahoo Finance associées
+ */
+async function resolveInstrumentAndNews(query) {
+  const cleanQuery = String(query || "").trim();
+  if (!cleanQuery) return { bestQuote: null, news: [] };
+
+  // Extraction d'un ticker éventuel entre parenthèses ex: "LVMH (MC)" -> "MC"
+  const tickerMatch = cleanQuery.match(/\(([A-Z0-9.\-]{1,10})\)/i);
+  const searchTerms = tickerMatch ? tickerMatch[1] : cleanQuery;
+
+  const url = `https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(searchTerms)}&quotesCount=6&newsCount=6&enableFuzzyQuery=false&lang=fr-FR&region=FR`;
+  const json = await fetchJsonWithTimeout(url, 1000);
+  const quotes = Array.isArray(json?.quotes) ? json.quotes : [];
+  const rawNews = Array.isArray(json?.news) ? json.news : [];
+
+  // Priorité aux places Euronext Paris (.PA), puis autres places européennes
+  const isEuronextPa = (q) => String(q?.symbol || "").toUpperCase().endsWith(".PA");
+  const isEuropean = (q) => /\.(PA|AS|BR|DE|MI|LS|L)$/i.test(String(q?.symbol || ""));
+  const isEquity = (q) => !q?.quoteType || q.quoteType === "EQUITY" || q.quoteType === "ETF";
+
+  const bestQuote =
+    quotes.find((q) => isEquity(q) && isEuronextPa(q)) ||
+    quotes.find((q) => isEquity(q) && isEuropean(q)) ||
+    quotes.find((q) => isEquity(q)) ||
+    quotes[0] ||
+    null;
+
+  const news = rawNews
+    .map((n) => ({
+      title: String(n?.title || "").trim(),
+      source: String(n?.publisher || "Yahoo Finance").trim(),
+      pubDate: n?.providerPublishTime
+        ? new Date(n.providerPublishTime * 1000).toUTCString().slice(0, 16)
+        : ""
+    }))
+    .filter((n) => n.title.length > 0);
+
+  return { bestQuote, news };
+}
+
+/**
  * 2. Contexte macro rapide (VIX, US10Y + Courbes Souveraines BCE Bund/OAT 10Y) mis en cache 5 minutes
  */
 async function fetchEcbSdmxLastValue(flowRef, key) {
