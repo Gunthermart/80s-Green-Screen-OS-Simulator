@@ -155,14 +155,33 @@ async function fetchCmeFedWatch() {
 }
 
 /**
- * 4. API SDMX BCE Directe (€STR, Taux Dépôt, Rendements Souverains Réels France OAT 10Y & Allemagne Bund 10Y)
- * Note : le flux YC de la BCE ne contient que U2 (AAA zone euro).
- * Les taux 10 ans par pays (DE / FR) sont publiés dans le flux IRS (taux longs de convergence).
+ * 4. Taux BCE & Rendements Souverains France OAT 10Y / Allemagne Bund 10Y
+ * Priorité : cotations quotidiennes Stooq (10fry.b / 10dey.b), repli : API SDMX BCE IRS (mensuel officiel)
  */
+async function fetchStooqYield(symbol) {
+  try {
+    const url = `https://stooq.com/q/l/?s=${encodeURIComponent(symbol)}&f=sd2t2ohlcv&h&e=csv`;
+    const res = await fetchWithTimeout(url, {}, 2500);
+    if (!res.ok) return { value: null, date: null };
+    const text = await res.text();
+    const lines = text.trim().split(/\r?\n/);
+    if (lines.length < 2) return { value: null, date: null };
+    const cols = lines[1].split(",");
+    const date = cols[1] && cols[1] !== "N/D" ? cols[1] : null;
+    const close = parseFloat(cols[6]);
+    return {
+      value: Number.isFinite(close) && close > -2 && close < 15 ? roundTo(close, 3) : null,
+      date
+    };
+  } catch {
+    return { value: null, date: null };
+  }
+}
+
 async function fetchEcbSdmxLastObs(flowRef, key) {
   try {
     const url = `https://data-api.ecb.europa.eu/service/data/${flowRef}/${key}?lastNObservations=1&format=jsondata`;
-    const res = await fetchWithTimeout(url, {}, 3800);
+    const res = await fetchWithTimeout(url, {}, 4000);
     if (!res.ok) return { value: null, date: null };
     const json = await res.json();
     const series = json?.dataSets?.[0]?.series;
@@ -185,23 +204,28 @@ async function fetchEcbSdmxLastObs(flowRef, key) {
 }
 
 async function fetchEcbRates() {
-  const [estrRes, dfrRes, bundIrsRes, oatIrsRes, aaa10yRes] = await Promise.allSettled([
+  const [estrRes, dfrRes, bundStooqRes, oatStooqRes, bundIrsRes, oatIrsRes] = await Promise.allSettled([
     fetchEcbSdmxLastObs("EST", "B.EU000A2X2A25.WT"),
     fetchEcbSdmxLastObs("FM", "B.U2.EUR.4F.KR.DFR.LEV"),
+    fetchStooqYield("10dey.b"),
+    fetchStooqYield("10fry.b"),
     fetchEcbSdmxLastObs("IRS", "M.DE.L.L40.CI.0000.EUR.N.Z"),
-    fetchEcbSdmxLastObs("IRS", "M.FR.L.L40.CI.0000.EUR.N.Z"),
-    fetchEcbSdmxLastObs("YC", "B.U2.EUR.4F.G_N_A.SV_C_YM.SR_10Y")
+    fetchEcbSdmxLastObs("IRS", "M.FR.L.L40.CI.0000.EUR.N.Z")
   ]);
 
   const estrObs = estrRes.status === "fulfilled" ? estrRes.value : { value: null, date: null };
   const dfrObs = dfrRes.status === "fulfilled" ? dfrRes.value : { value: null, date: null };
-  const bundObs = bundIrsRes.status === "fulfilled" ? bundIrsRes.value : { value: null, date: null };
-  const oatObs = oatIrsRes.status === "fulfilled" ? oatIrsRes.value : { value: null, date: null };
-  const aaaObs = aaa10yRes.status === "fulfilled" ? aaa10yRes.value : { value: null, date: null };
+  const bundStooq = bundStooqRes.status === "fulfilled" ? bundStooqRes.value : { value: null, date: null };
+  const oatStooq = oatStooqRes.status === "fulfilled" ? oatStooqRes.value : { value: null, date: null };
+  const bundIrs = bundIrsRes.status === "fulfilled" ? bundIrsRes.value : { value: null, date: null };
+  const oatIrs = oatIrsRes.status === "fulfilled" ? oatIrsRes.value : { value: null, date: null };
+
+  const bundObs = bundStooq.value !== null ? { ...bundStooq, source: "Stooq (quotidien)" } : { ...bundIrs, source: "BCE IRS (mensuel)" };
+  const oatObs = oatStooq.value !== null ? { ...oatStooq, source: "Stooq (quotidien)" } : { ...oatIrs, source: "BCE IRS (mensuel)" };
 
   const estrVal = estrObs.value;
   const dfrVal = dfrObs.value;
-  const bund10y = bundObs.value !== null ? roundTo(bundObs.value, 2) : (aaaObs.value !== null ? roundTo(aaaObs.value, 2) : null);
+  const bund10y = bundObs.value !== null ? roundTo(bundObs.value, 2) : null;
   const oat10y = oatObs.value !== null ? roundTo(oatObs.value, 2) : null;
   const oatBundSpreadBps = oat10y !== null && bund10y !== null ? Math.round((oat10y - bund10y) * 100) : null;
   const refDate = bundObs.date || oatObs.date || estrObs.date || dfrObs.date || null;
@@ -212,13 +236,15 @@ async function fetchEcbRates() {
     estrRate: estrVal !== null ? `${estrVal.toFixed(2)}%` : "--",
     estrDate: estrObs.date,
     bund10y,
-    bundDate: bundObs.date || aaaObs.date || null,
+    bundDate: bundObs.date || null,
+    bundSource: bundObs.value !== null ? bundObs.source : null,
     oat10y,
     oatDate: oatObs.date || null,
+    oatSource: oatObs.value !== null ? oatObs.source : null,
     oatBundSpreadBps,
     bias: dfrVal !== null && dfrVal <= 2.75 ? "Accommodant / Neutre" : "Restrictif Modéré",
     diagnostic: dfrVal !== null
-      ? `Taux de dépôt BCE officiel (SDMX${dfrObs.date ? " " + dfrObs.date : ""}) à ${dfrVal.toFixed(2)}%, €STR à ${estrVal !== null ? estrVal.toFixed(2) + "%" : "--"} et spread souverain OAT/Bund (${refDate || "dernier relevé"}) à ${oatBundSpreadBps !== null ? oatBundSpreadBps + " bps" : "--"}.`
+      ? `Taux de dépôt BCE officiel (SDMX${dfrObs.date ? " " + dfrObs.date : ""}) à ${dfrVal.toFixed(2)}%, €STR à ${estrVal !== null ? estrVal.toFixed(2) + "%" : "--"} et spread souverain OAT/Bund (${refDate || "dernier relevé"}, ${oatObs.source || "indisponible"}) à ${oatBundSpreadBps !== null ? oatBundSpreadBps + " bps" : "--"}.`
       : "Flux SDMX BCE en attente de synchronisation."
   };
 }
